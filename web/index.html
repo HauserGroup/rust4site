@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing may be loaded from, or sent to, another site. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+<title>rust4site</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/3Dmol-2.5.3.min.js" defer></script>
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<header>
+  <h1>rust4site</h1>
+  <p>Conservation of each residue in a protein, from an alignment of its homologs. Your files stay in this browser.</p>
+</header>
+<main>
+  <form id="inputs" aria-label="Inputs">
+    <fieldset id="fields">
+      <legend class="hidden">Inputs</legend>
+
+      <section>
+        <div class="row">
+          <label for="alignment">Alignment</label>
+          <button type="button" id="example">Load Example</button>
+        </div>
+        <input type="file" id="alignment-file" aria-label="Alignment file">
+        <textarea id="alignment" rows="6" spellcheck="false" placeholder="Choose a file, or paste FASTA, A3M, Clustal or Stockholm text" aria-describedby="alignment-note alignment-error"></textarea>
+        <p class="note" id="alignment-note"></p>
+        <p class="error" id="alignment-error" role="alert"></p>
+      </section>
+
+      <section>
+        <label for="query">Query sequence</label>
+        <select id="query" disabled aria-describedby="query-error"></select>
+        <p class="error" id="query-error" role="alert"></p>
+      </section>
+
+      <section role="radiogroup" aria-labelledby="algorithm-label">
+        <span class="label" id="algorithm-label">Algorithm</span>
+        <label class="choice"><input type="radio" name="algorithm" value="modern" checked>
+          <span>Modern<small>Fits branch lengths and rate variation fully. Separates fast sites better.</small></span></label>
+        <label class="choice"><input type="radio" name="algorithm" value="classic">
+          <span>Classic<small>Uses the settings ConSurf gives to rate4site. For comparison with older results.</small></span></label>
+      </section>
+
+      <section>
+        <label for="matrix">Substitution matrix</label>
+        <select id="matrix" aria-describedby="matrix-note">
+          <option data-note="General purpose. A good default for most proteins.">LG</option>
+          <option data-note="General purpose. Older than LG, based on fewer proteins.">WAG</option>
+          <option data-note="General purpose. The ConSurf default.">JTT</option>
+          <option data-note="General purpose. The oldest one, based on closely related proteins.">Dayhoff</option>
+          <option data-note="For proteins encoded in vertebrate mitochondria.">mtREV</option>
+          <option data-note="For proteins encoded in chloroplasts.">cpREV</option>
+        </select>
+        <p class="note" id="matrix-note"></p>
+      </section>
+
+      <section>
+        <label for="structure">Structure <span class="optional">optional, PDB format</span></label>
+        <div class="row">
+          <input type="file" id="structure">
+          <button type="button" id="structure-clear" hidden>Remove</button>
+        </div>
+        <p class="note" id="structure-note"></p>
+        <div class="row" id="chain-row" hidden>
+          <label for="chain">Chain</label>
+          <select id="chain"></select>
+        </div>
+        <p class="error" id="structure-error" role="alert"></p>
+      </section>
+
+      <section>
+        <label for="tree">Tree <span class="optional">optional, Newick format. Built from the alignment otherwise.</span></label>
+        <div class="row">
+          <input type="file" id="tree">
+          <button type="button" id="tree-clear" hidden>Remove</button>
+        </div>
+        <p class="error" id="tree-error" role="alert"></p>
+      </section>
+    </fieldset>
+
+    <div class="run">
+      <div class="row">
+        <button type="submit" id="run" class="primary" disabled>Calculate</button>
+        <button type="button" id="cancel" hidden>Cancel</button>
+      </div>
+      <div id="progress" hidden>
+        <label for="bar" id="stage"></label>
+        <progress id="bar" max="1" value="0"></progress>
+      </div>
+      <p class="error" id="run-error" role="alert"></p>
+    </div>
+  </form>
+
+  <div id="results">
+    <p id="empty">Load an alignment and select Calculate. The scores appear here.</p>
+    <p id="stale" class="banner" role="status" hidden>The inputs have changed. These results are from the previous calculation.</p>
+    <div id="report" hidden>
+      <section aria-labelledby="summary-title">
+        <h2 id="summary-title"></h2>
+        <dl id="settings"></dl>
+        <ul id="warnings"></ul>
+        <div class="row" id="exports" role="group" aria-label="Download">
+          <span class="label">Download</span>
+          <button type="button" data-file="tsv">Table (TSV)</button>
+          <button type="button" data-file="json">JSON</button>
+          <button type="button" data-file="grades">ConSurf grades</button>
+          <button type="button" data-file="nwk">Tree</button>
+          <button type="button" data-file="pdb">Structure with grades</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="sequence-title">
+        <div class="row">
+          <h2 id="sequence-title">Sequence</h2>
+          <span class="spacer"></span>
+          <label for="palette">Colors</label>
+          <select id="palette">
+            <option value="consurf">ConSurf</option>
+            <option value="safe">Color-blind safe</option>
+          </select>
+        </div>
+        <div id="legend">
+          <span>Variable</span><span id="scale" aria-hidden="true"></span><span>Conserved</span>
+          <span class="note">* Low confidence: few sequences, or a wide interval</span>
+        </div>
+        <div id="sequence" role="group" aria-label="Residues with their grades. Use the arrow keys to move."></div>
+        <p id="selected" aria-live="polite"></p>
+      </section>
+
+      <section id="viewer-section" aria-labelledby="viewer-title" hidden>
+        <h2 id="viewer-title">Structure</h2>
+        <p class="note" id="viewer-note"></p>
+        <div id="viewer"></div>
+      </section>
+
+      <section aria-labelledby="table-title">
+        <h2 id="table-title">Scores</h2>
+        <p class="note">A low score means slow evolution, so a conserved residue. Scores and grades are relative to this protein and cannot be compared between proteins.</p>
+        <div id="table" tabindex="0" role="region" aria-labelledby="table-title">
+          <table>
+            <thead><tr><th>Position</th><th>Residue</th><th>Grade</th><th>Score</th><th>25% to 75%</th><th>Sequences</th><th class="left">Residues in the column</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,24 @@
+[package]
+name = "rust4site"
+description = "Evolutionary conservation scores per alignment site, after ConSurf and rate4site"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["cli"]
+cli = ["dep:clap"]
+
+[[bin]]
+name = "rust4site"
+required-features = ["cli"]
+
+[dependencies]
+clap = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

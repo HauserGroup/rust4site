@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: If you use rust4site, please cite it together with the method papers below.
+title: rust4site
+type: software
+authors:
+  - name: rust4site contributors
+license: GPL-3.0-or-later
+version: 0.1.0
+references:
+  - type: article
+    title: "Comparison of site-specific rate-inference methods for protein sequences: empirical Bayesian methods are superior"
+    authors:
+      - { family-names: Mayrose, given-names: I. }
+      - { family-names: Graur, given-names: D. }
+      - { family-names: Ben-Tal, given-names: N. }
+      - { family-names: Pupko, given-names: T. }
+    journal: Molecular Biology and Evolution
+    year: 2004
+    volume: 21
+    start: 1781
+    end: 1791
+  - type: article
+    title: "ConSurf 2016: an improved methodology to estimate and visualize evolutionary conservation in macromolecules"
+    authors:
+      - { family-names: Ashkenazy, given-names: H. }
+      - { family-names: Abadi, given-names: S. }
+      - { family-names: Martz, given-names: E. }
+      - { family-names: Chay, given-names: O. }
+      - { family-names: Mayrose, given-names: I. }
+      - { family-names: Pupko, given-names: T. }
+      - { family-names: Ben-Tal, given-names: N. }
+    journal: Nucleic Acids Research
+    year: 2016
+    volume: 44
+    start: W344
+    end: W350

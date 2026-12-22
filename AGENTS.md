@@ -32,7 +32,8 @@ rust4site is small. Prefer deleting to adding, and one way to do each thing. The
 
 ## Web page
 
-- No requests to other sites: no CDN, fonts or analytics. The page's security policy enforces this.
+- No requests to other sites: no CDN, fonts or analytics. The one exception is GreenFold, only when the
+  user presses Fetch Alignment, and only with the protein name. The page's security policy enforces the list.
 - Color never carries meaning alone: grades are also digits, and low confidence is also `*`.
 - Strong color is for grades. The accent comes from the same palette, and is the only other one.
 - Everything works by keyboard and in light and dark mode.

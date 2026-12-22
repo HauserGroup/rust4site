@@ -75,24 +75,28 @@ pub struct Msa {
 
 impl Msa {
     pub fn parse(text: &str) -> Result<Self, Error> {
+        Self::parse_up_to(text, MAX_SEQUENCES)
+    }
+
+    pub(crate) fn parse_up_to(text: &str, most: usize) -> Result<Self, Error> {
         if text.len() > MAX_BYTES {
             return Err(Error::TooLarge { what: "alignment file, in bytes", found: text.len(), limit: MAX_BYTES });
         }
         let text = text.trim_start_matches('\u{feff}');
         let first = text.lines().map(str::trim).find(|line| !line.is_empty()).ok_or(Error::EmptyAlignment)?;
         if first.starts_with('>') {
-            Self::from_fasta(text)
+            Self::from_fasta(text, most)
         } else if first.starts_with("# STOCKHOLM") {
-            Self::from_blocks(text, "Stockholm")
+            Self::from_blocks(text, most, "Stockholm")
         } else if ["CLUSTAL", "MUSCLE", "PROBCONS", "MAFFT"].iter().any(|tag| first.to_ascii_uppercase().starts_with(tag)) {
-            Self::from_blocks(text, "Clustal")
+            Self::from_blocks(text, most, "Clustal")
         } else {
             Err(Error::BadLine { format: "uploaded", line: 1, reason: "is not the start of FASTA, A3M, Clustal or Stockholm text" })
         }
     }
 
-    fn from_fasta(text: &str) -> Result<Self, Error> {
-        let mut raw = RawRows::default();
+    fn from_fasta(text: &str, most: usize) -> Result<Self, Error> {
+        let mut raw = RawRows { most, ..RawRows::default() };
         for (index, line) in text.lines().enumerate() {
             if let Some(header) = line.strip_prefix('>') {
                 let name =
@@ -118,8 +122,8 @@ impl Msa {
         raw.finish("FASTA")
     }
 
-    fn from_blocks(text: &str, format: &'static str) -> Result<Self, Error> {
-        let mut raw = RawRows::default();
+    fn from_blocks(text: &str, most: usize, format: &'static str) -> Result<Self, Error> {
+        let mut raw = RawRows { most, ..RawRows::default() };
         for (index, line) in text.lines().enumerate().skip_while(|(_, line)| line.trim().is_empty()).skip(1) {
             let conservation_line = line.starts_with(char::is_whitespace);
             if line.trim().is_empty() || conservation_line || line.starts_with('#') {
@@ -163,13 +167,15 @@ struct RawRows {
     names: Vec<String>,
     rows: Vec<Vec<u8>>,
     index: HashMap<String, usize>,
+    /// Number of sequences to accept.
+    most: usize,
 }
 
 impl RawRows {
     fn start(&mut self, name: &str) -> Result<usize, Error> {
         let next = self.names.len();
-        if next == MAX_SEQUENCES {
-            return Err(Error::TooLarge { what: "number of sequences", found: next + 1, limit: MAX_SEQUENCES });
+        if next == self.most {
+            return Err(Error::TooLarge { what: "number of sequences", found: next + 1, limit: self.most });
         }
         if self.index.insert(name.to_owned(), next).is_some() {
             return Err(Error::DuplicateName { sequence: name.to_owned() });

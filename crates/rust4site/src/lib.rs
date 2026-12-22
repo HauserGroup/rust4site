@@ -11,6 +11,7 @@ mod msa;
 mod optimize;
 pub mod output;
 mod rates;
+mod select;
 mod structure;
 mod tree;
 
@@ -20,6 +21,7 @@ pub use model::Matrix;
 pub use msa::Msa;
 pub use optimize::Search;
 pub use rates::Settings;
+pub use select::{Selection, select_homologs};
 pub use structure::{Mapping, Structure};
 
 use likelihood::{Likelihood, Patterns};

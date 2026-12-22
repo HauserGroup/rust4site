@@ -3,7 +3,7 @@
 //! Failures are JSON too: `{"input": ..., "message": ...}`, so the page can show each message next
 //! to the input that caused it.
 
-use rust4site::{Error, Mapping, Msa, Options, Report, Stage, Structure, output, run};
+use rust4site::{Error, Mapping, Msa, Options, Report, Stage, Structure, output, run, select_homologs};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -62,6 +62,21 @@ struct AlignmentSummary<'a> {
 }
 
 #[derive(Deserialize)]
+struct Deep {
+    alignment: String,
+    /// Name to give to the first sequence.
+    query: String,
+}
+
+#[derive(Serialize)]
+struct Selected {
+    alignment: String,
+    found: usize,
+    suitable: usize,
+    kept: usize,
+}
+
+#[derive(Deserialize)]
 struct Request {
     alignment: String,
     query: Option<String>,
@@ -93,6 +108,12 @@ struct Files {
 fn summarize_alignment(text: &str) -> Result<String, Failure> {
     let msa = Msa::parse(text)?;
     Ok(serde_json::to_string(&AlignmentSummary { format: msa.format(), names: msa.names(), columns: msa.columns() })?)
+}
+
+fn select_request(request: &str) -> Result<String, Failure> {
+    let deep: Deep = serde_json::from_str(request)?;
+    let picked = select_homologs(&deep.alignment, &deep.query)?;
+    Ok(serde_json::to_string(&Selected { alignment: picked.alignment, found: picked.found, suitable: picked.suitable, kept: picked.kept })?)
 }
 
 fn analyze_request(request: &str, progress: &mut dyn FnMut(Stage, f64)) -> Result<String, Failure> {
@@ -134,6 +155,12 @@ extern "C" {
 #[wasm_bindgen]
 pub fn inspect_alignment(text: &str) -> Result<String, JsValue> {
     Ok(summarize_alignment(text)?)
+}
+
+/// Picks homologs from a deep alignment. Takes and gives JSON.
+#[wasm_bindgen]
+pub fn select(request: &str) -> Result<String, JsValue> {
+    Ok(select_request(request)?)
 }
 
 /// Chain names of a PDB file, as a JSON list.
@@ -181,6 +208,14 @@ mod tests {
         assert_eq!(input(json!({"tree": "(a,b,"})), Input::Tree);
         assert_eq!(input(json!({"structure": "nothing"})), Input::Structure);
         assert_eq!(input(json!({"matrix": "z"})), Input::Run);
+    }
+
+    #[test]
+    fn selecting_names_the_query() {
+        let picked: Value = serde_json::from_str(&select_request(&json!({"alignment": ALIGNMENT, "query": "P1"}).to_string()).unwrap()).unwrap();
+        assert!(picked["alignment"].as_str().unwrap().starts_with(">P1\nACDEFGHIKL\n"));
+        assert_eq!(picked["found"], 4);
+        assert_eq!(select_request(r#"{"alignment": "", "query": "P1"}"#).unwrap_err().input, Input::Alignment);
     }
 
     #[test]

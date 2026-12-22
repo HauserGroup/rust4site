@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Nothing may be loaded from, or sent to, another site. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+<!-- The only other site is GreenFold, asked for an alignment when the user presses Fetch Alignment. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://greenfold.dsdd.one; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
 <title>rust4site</title>
 <link rel="icon" href="pkg/logo/favicon.svg">
 <script src="theme.js"></script>
@@ -42,6 +42,12 @@
         <textarea id="alignment" rows="6" spellcheck="false" placeholder="Paste an alignment in FASTA, A3M, Clustal or Stockholm format, or choose a file" aria-describedby="alignment-note alignment-error"></textarea>
         <input type="file" id="alignment-file" aria-label="Alignment file">
         <p class="note" id="alignment-note"></p>
+        <div class="row">
+          <label for="protein">Or a human protein</label>
+          <input type="text" id="protein" placeholder="UniProt ID or gene, such as P69905" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" aria-describedby="protein-note alignment-error">
+          <button type="button" id="fetch">Fetch Alignment</button>
+        </div>
+        <p class="note" id="protein-note"></p>
         <p class="error" id="alignment-error" role="alert"></p>
       </section>
 
@@ -175,6 +181,7 @@
   <h2 id="help-title">Help</h2>
   <h3>What you need</h3>
   <p>An alignment of your protein with related proteins, 10 sequences or more. rust4site does not search for related proteins or align them. Load Example shows what a finished run looks like.</p>
+  <p>For a human protein, Fetch Alignment gets a precomputed alignment from <a href="https://greenfold.dsdd.one">GreenFold</a>. It sends the name you typed to that site, and nothing else. These alignments often have thousands of sequences, so up to 150 are used, chosen as ConSurf does: they cover at least 60% of your protein, are 35% to 95% identical to it, do not repeat each other, and are taken evenly from the closest to the most distant.</p>
   <h3>Reading the results</h3>
   <p>The <strong>score</strong> is the evolutionary rate of a residue compared with the rest of the protein. A low score means slow evolution, so a conserved residue.</p>
   <p>The <strong>grade</strong> sorts the scores into nine steps, from 1 (variable) to 9 (conserved). Do not compare scores or grades between proteins.</p>
@@ -186,7 +193,7 @@
 
 <section class="page text" id="page-about" aria-labelledby="about-title" hidden>
   <h2 id="about-title">About</h2>
-  <p>rust4site is a new implementation of the method behind ConSurf and rate4site. The calculation runs in this browser, and nothing you load is sent anywhere. It is free software under the GPL, version 3 or later.</p>
+  <p>rust4site is a new implementation of the method behind ConSurf and rate4site. The calculation runs in this browser, and nothing you load is sent anywhere. Only Fetch Alignment contacts another site, with the protein name you typed. It is free software under the GPL, version 3 or later.</p>
   <h3>Method</h3>
   <ul>
     <li>Site rates: <a href="https://doi.org/10.1093/molbev/msh194">Mayrose and others 2004</a></li>
@@ -195,6 +202,7 @@
   <h3>Credits</h3>
   <ul>
     <li>Grade colors: managua, from Scientific colour maps by Fabio Crameri (<a href="https://doi.org/10.5281/zenodo.24343380">Crameri 2026</a>; <a href="https://doi.org/10.1038/s41467-020-19160-7">Crameri, Shephard and Heron 2020</a>)</li>
+    <li>Alignments of human proteins: <a href="https://greenfold.dsdd.one">GreenFold</a></li>
     <li>Structure view: <a href="https://3dmol.org">3Dmol.js</a></li>
     <li>Numerical routines: <a href="https://github.com/HauserGroup/curvebook">CurveBook</a></li>
   </ul>

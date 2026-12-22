@@ -5,7 +5,8 @@ implementation in Rust of the method behind [ConSurf](https://github.com/Rostlab
 engine, rate4site. It comes as a web page, a command line tool and a library.
 
 You provide the alignment (FASTA, A3M, Clustal or Stockholm). rust4site does not search for homologs
-or align them. A tree (Newick) and a structure (PDB) are optional.
+or align them. For human proteins, the web page can fetch a precomputed alignment from
+[GreenFold](https://greenfold.dsdd.one). A tree (Newick) and a structure (PDB) are optional.
 
 ## Web page
 

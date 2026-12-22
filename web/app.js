@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const STAGES = { tree: "Building the tree", fit: "Fitting the model", rates: "Scoring sites" };
 const EXAMPLE = { alignment: "pkg/mhc_clustal.aln", structure: "pkg/1lk2.pdb", query: "Input_pdb_SEQRES_A" };
+const GREENFOLD = "https://greenfold.dsdd.one/v1";
 const INPUTS = ["alignment", "query", "tree", "structure", "run"];
 
 // Contents of the optional files. The alignment lives in its text box.
@@ -84,7 +85,7 @@ async function alignmentChanged(preferred = $("query").value) {
   const version = ++alignmentVersion;
   const text = $("alignment").value;
   $("run").disabled = true;
-  for (const id of ["alignment-error", "query-error", "tree-error", "run-error", "alignment-note"]) $(id).textContent = "";
+  for (const id of ["alignment-error", "query-error", "tree-error", "run-error", "alignment-note", "protein-note"]) $(id).textContent = "";
   let summary = null;
   if (text.trim()) {
     try {
@@ -182,6 +183,54 @@ $("example").addEventListener("click", async () => {
   } catch (error) {
     showFailure({ input: "alignment", message: `The example could not be loaded (${error.message}). Reload the page.` });
   }
+});
+
+/** Asks GreenFold. Its own message explains most failures best. */
+async function askGreenfold(path) {
+  let response;
+  try {
+    response = await fetch(`${GREENFOLD}/${path}`, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(90_000) });
+  } catch (error) {
+    throw new Error(error.name === "TimeoutError" ? "GreenFold took too long to answer. Try again later." : "GreenFold could not be reached. Check your connection, or provide your own alignment.");
+  }
+  if (response.ok) return response;
+  const detail = await response.json().then((body) => body.detail, () => null);
+  throw new Error(typeof detail === "string" ? `GreenFold: ${detail}` : `GreenFold answered with an error (${response.status}). Try again later.`);
+}
+
+async function fetchAlignment() {
+  const typed = $("protein").value.trim();
+  $("alignment-error").textContent = "";
+  if (!typed) return showFailure({ input: "alignment", message: "Type a UniProt ID or gene name first, such as P69905." });
+  const version = alignmentVersion;
+  $("fetch").disabled = true;
+  $("protein-note").textContent = "Fetching the alignment …";
+  try {
+    const { uniprot } = await (await askGreenfold(`resolve?uniprot=${encodeURIComponent(typed)}`)).json();
+    const deep = await (await askGreenfold(`download_a3m/${encodeURIComponent(uniprot)}?kind=unpaired`)).text();
+    const { alignment, found, suitable, kept } = await ask("select", JSON.stringify({ alignment: deep, query: uniprot }));
+    // Something else went into the alignment box in the meantime.
+    if (version !== alignmentVersion) return;
+    for (const id of ["alignment-file", "structure", "tree"]) $(id).value = "";
+    $("alignment").value = alignment;
+    treeChanged(null);
+    await Promise.all([alignmentChanged(uniprot), structureChanged(null)]);
+    const count = (n) => n.toLocaleString("en");
+    $("protein-note").textContent = `${uniprot} from GreenFold: ${count(found)} sequences found, ${count(suitable)} suitable, ${count(kept)} used.`;
+  } catch (failure) {
+    if (version !== alignmentVersion) return;
+    $("protein-note").textContent = "";
+    showFailure({ input: "alignment", message: failure?.message ?? "Fetching was cancelled." });
+  } finally {
+    $("fetch").disabled = false;
+  }
+}
+$("fetch").addEventListener("click", fetchAlignment);
+$("protein").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  // Enter would otherwise start the calculation.
+  event.preventDefault();
+  if (!$("fetch").disabled) fetchAlignment();
 });
 
 // --- Running ----------------------------------------------------------------------------------

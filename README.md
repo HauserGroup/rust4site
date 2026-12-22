@@ -9,7 +9,7 @@ or align them. A tree (Newick) and a structure (PDB) are optional.
 
 ## Web page
 
-**<https://hausergroup.github.io/rust4site/>**
+**<https://hausergroup.org/rust4site/>**
 
 The page runs the calculation in the browser, and your files are not sent anywhere. To run it on your
 own computer:

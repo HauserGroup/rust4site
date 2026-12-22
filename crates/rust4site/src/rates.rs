@@ -8,10 +8,10 @@ use crate::likelihood::{Likelihood, Patterns, Posterior};
 use crate::model::gamma_rates;
 use crate::optimize::{Search, minimize};
 use crate::tree::Tree;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Settings that differ between algorithms. The engine reads only these, never a preset name.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 pub struct Settings {
     /// Search for the gamma shape parameter alpha.
     pub alpha_search: Search,

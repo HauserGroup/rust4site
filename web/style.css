@@ -74,16 +74,39 @@ button:hover:enabled, .button:hover { background: var(--soft); }
 summary { cursor: pointer; }
 progress { accent-color: var(--accent); width: 100%; }
 
-/* Bar with logo and pages */
-header, main { max-width: 1360px; margin: auto; padding: 14px 32px; }
+/* Top bar and footer */
+header, main, footer { max-width: 1360px; margin: auto; padding: 14px 32px; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-main { padding-top: 8px; padding-bottom: 48px; }
-.logo { margin-right: auto; }
+main { padding-top: 8px; padding-bottom: 24px; }
+footer { padding-bottom: 28px; font-size: 13.5px; color: var(--quiet); }
+header .logo { margin-right: auto; padding: 0; }
 .logo img { display: block; }
-nav { display: flex; gap: 4px; }
-nav a, header button { padding: 7px 14px; border-radius: 8px; color: var(--quiet); font-weight: 600; text-decoration: none; }
-nav a:hover { background: var(--soft); }
-nav a[aria-current="page"] { background: var(--soft); color: var(--text); }
+header a, header button { padding: 7px 14px; border-radius: 8px; color: var(--quiet); font-weight: 600; text-decoration: none; }
+header a:not(.logo):hover { background: var(--soft); }
+
+/* What is calculated. Stays in sight, because it holds Cancel and Calculate again. */
+#status { position: sticky; top: 8px; z-index: 8; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 16px; padding: 9px 10px 9px 18px; }
+#status button { padding: 6px 14px; }
+#what { display: flex; flex-wrap: wrap; gap: 2px 16px; flex: 1 1 200px; min-width: 0; font-size: 14px; }
+#what > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#what span { color: var(--quiet); }
+#stale { font-size: 14px; }
+#stale:empty { display: none; }
+#progress { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+#progress label { white-space: nowrap; }
+#progress progress { width: 200px; min-width: 60px; }
+
+/* Side panel */
+#panel { width: min(480px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0 22px 28px; overflow: auto; overscroll-behavior: contain; background: var(--card); color: var(--text); border: 0; border-left: 1px solid var(--line); box-shadow: -12px 0 48px #0003; }
+#panel::backdrop { background: #0000002e; }
+#panel-head { position: sticky; top: 0; z-index: 1; justify-content: space-between; margin-inline: -22px; padding: 16px 22px 12px; background: var(--card); }
+#panel form { padding: 0; border: 0; box-shadow: none; }
+#panel #form-title { display: none; }
+#panel .options { grid-template-columns: minmax(0, 1fr); }
+@media (prefers-reduced-motion: no-preference) {
+  #panel[open] { animation: slide 0.18s ease-out; }
+  @keyframes slide { from { transform: translateX(40px); opacity: 0; } }
+}
 
 /* Structures, with the color key below */
 .stage { position: relative; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
@@ -110,6 +133,7 @@ form h2 { margin-bottom: 14px; }
 #drop label b { display: block; font-size: 17px; }
 textarea { display: block; width: 100%; margin-top: 12px; padding: 10px 12px; font: 12.5px/1.45 ui-monospace, monospace; resize: vertical; white-space: pre; }
 #alignment-note { margin-top: 8px; }
+#alignment-clear { margin-top: 8px; padding: 2px 8px; }
 .lookup { margin-top: 16px; }
 .lookup input { flex: 1; min-width: 200px; }
 #protein-terms { margin-top: 6px; }
@@ -122,7 +146,6 @@ summary { font-weight: 600; }
 .options > div > * + * { margin-top: 6px; }
 .options > div > select { width: 100%; }
 .options .button { width: auto; }
-#progress { flex: 1; min-width: 200px; max-width: 420px; font-size: 13.5px; }
 
 /* Results */
 .title { margin: 6px 0 16px; }
@@ -180,18 +203,22 @@ tbody tr[aria-selected="true"] { box-shadow: inset 3px 0 var(--accent); font-wei
 dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 20px; margin-bottom: 10px; }
 dt { color: var(--quiet); }
 dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.stale { opacity: 0.6; }
+.stale > * { opacity: 0.6; }
+#scores summary h2 { display: inline; }
+#scores .note { margin-top: 6px; }
 
 /* Help and About */
-.text { max-width: 800px; margin-inline: auto; padding: 28px 32px; }
+h3 { margin: 0; font-size: 16px; }
 .text > * + * { margin-top: 10px; }
-.text > h2 { margin-top: 28px; }
+.text > h3 { margin-top: 24px; }
 .text ul { padding-left: 20px; }
 .text li + li { margin-top: 6px; }
 .text a { overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
-  header, main { padding-inline: 16px; }
+  header, main, footer { padding-inline: 16px; }
+  /* Too tall here to stay in sight, except for Cancel. */
+  #status:not(.running) { position: static; }
   .hero, #grid { grid-template-columns: minmax(0, 1fr); }
   .hero .stage { height: 340px; }
   #grid:not(.plain) > * { height: auto; }
@@ -203,8 +230,8 @@ dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 }
 @media (max-width: 600px) {
   .options { grid-template-columns: minmax(0, 1fr); }
-  nav { order: 1; width: 100%; }
-  nav a, header button { padding: 6px 9px; }
+  #progress { flex: 1 1 100%; }
+  #progress progress { flex: 1; }
   dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
   dd { margin-bottom: 8px; }
 }

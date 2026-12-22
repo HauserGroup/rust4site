@@ -1,9 +1,10 @@
 // Runs the calculation off the page's thread. The page cancels by terminating this worker.
-import init, { analyze, inspect_alignment, inspect_structure, select } from "./pkg/rust4site_wasm.js";
+import init, { analyze, inspect_alignment, inspect_structure, map, select } from "./pkg/rust4site_wasm.js";
 
 const ready = init();
 const tasks = {
   alignment: inspect_alignment,
+  map,
   select,
   structure: inspect_structure,
   analyze: (request) => analyze(request, (stage, share) => postMessage({ stage, share })),

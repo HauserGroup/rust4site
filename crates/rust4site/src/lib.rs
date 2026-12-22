@@ -26,7 +26,7 @@ pub use structure::{Mapping, Structure};
 
 use likelihood::{Likelihood, Patterns};
 use model::Model;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 use tree::Tree;
 
@@ -34,7 +34,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// ConSurf advises against fewer sequences than this.
 const FEW_SEQUENCES: usize = 10;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Algorithm {
     Modern,
@@ -81,20 +81,20 @@ impl Default for Options {
 }
 
 /// What was run and what came out. Every field describes the calculation that took place.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Report {
-    pub version: &'static str,
+    pub version: String,
     pub query: String,
     pub matrix: Matrix,
-    pub matrix_reference: &'static str,
+    pub matrix_reference: String,
     pub algorithm: Algorithm,
     pub settings: Settings,
-    pub alignment_format: &'static str,
+    pub alignment_format: String,
     /// As given in the options.
     pub alignment_source: Option<String>,
     pub sequences: usize,
     pub columns: usize,
-    pub tree_source: &'static str,
+    pub tree_source: String,
     /// Tree with the branch lengths that were used, in Newick format.
     pub tree: String,
     pub alpha: f64,
@@ -106,7 +106,7 @@ pub struct Report {
 }
 
 /// One residue of the query.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Site {
     /// Position in the query without gaps, from 1.
     pub position: usize,
@@ -189,18 +189,18 @@ pub fn run(msa: &Msa, options: &Options, progress: &mut dyn FnMut(Stage, f64)) -
     progress(Stage::Rates, 1.0);
 
     Ok(Report {
-        version: VERSION,
+        version: VERSION.to_owned(),
         query: query_name,
         matrix: options.matrix,
-        matrix_reference: options.matrix.reference(),
+        matrix_reference: options.matrix.reference().to_owned(),
         algorithm: options.algorithm,
         settings,
-        alignment_format: msa.format(),
+        alignment_format: msa.format().to_owned(),
         // One line, because the text exports keep it in one.
         alignment_source: options.alignment_source.as_ref().map(|s| s.split_whitespace().collect::<Vec<_>>().join(" ")),
         sequences: msa.rows().len(),
         columns: msa.columns(),
-        tree_source: if options.tree.is_some() { "provided" } else { "neighbor joining" },
+        tree_source: if options.tree.is_some() { "provided" } else { "neighbor joining" }.to_owned(),
         tree: tree.to_newick(msa.names()),
         alpha: fit.alpha,
         log_likelihood: fit.log_likelihood,

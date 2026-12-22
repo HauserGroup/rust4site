@@ -34,7 +34,7 @@ try {
   for (const algorithm of ["modern", "classic"]) {
     const stages = new Set();
     const request = JSON.stringify({ alignment, query, algorithm, matrix: "LG", structure: readFileSync(here("pkg/1lk2.pdb"), "utf8"), chain: "A" });
-    const { report, mapping } = JSON.parse(analyze(request, (stage) => stages.add(stage)));
+    const { report, mapped: { mapping } } = JSON.parse(analyze(request, (stage) => stages.add(stage)));
     assert.deepEqual([...stages], ["tree", "fit", "rates"]);
     assert.equal(mapping.identity, 1);
     const prefix = join(folder, algorithm);

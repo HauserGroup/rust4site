@@ -18,16 +18,24 @@
     <source id="dark-logo" srcset="pkg/logo/logo-dark.svg" media="(prefers-color-scheme: dark)">
     <img src="pkg/logo/logo-light.svg" alt="rust4site" width="150" height="36">
   </picture></a>
-  <nav aria-label="Pages">
-    <a href="#input">Input</a>
-    <a href="#results">Results</a>
-    <a href="#help">Help</a>
-    <a href="#about">About</a>
-  </nav>
+  <a href="#help">Help</a>
   <button type="button" id="theme" class="quiet">Dark mode</button>
 </header>
 <main>
-<section class="page" id="page-input" aria-labelledby="input-title">
+<div class="card" id="status" role="region" aria-label="Calculation" hidden>
+  <div id="what"></div>
+  <div id="progress" hidden>
+    <label for="bar" id="stage"></label>
+    <progress id="bar" max="1" value="0"></progress>
+    <button type="button" id="cancel">Cancel</button>
+  </div>
+  <b id="stale" role="status"></b>
+  <button type="button" id="again" class="primary" hidden>Calculate again</button>
+  <button type="button" id="edit">Edit inputs</button>
+  <button type="button" id="new">New</button>
+</div>
+
+<section id="start" aria-labelledby="input-title">
   <div class="hero">
     <div>
       <h1 id="input-title">See which parts of a protein evolution protects</h1>
@@ -35,6 +43,7 @@
       <div class="row">
         <button type="button" id="example" class="primary">Try the example</button>
         <button type="button" id="own">Use my alignment</button>
+        <button type="button" id="return" hidden>Return to results</button>
       </div>
       <p class="note">Runs in your browser. Your files are never uploaded.</p>
     </div>
@@ -47,6 +56,7 @@
     </div>
   </div>
 
+  <div id="slot">
   <form id="inputs" class="card" aria-labelledby="form-title">
     <fieldset id="fields">
       <legend class="hidden">Inputs</legend>
@@ -57,7 +67,10 @@
           <input type="file" id="alignment-file" class="hidden"><label for="alignment-file" class="button">Choose file</label>
         </div>
         <textarea id="alignment" rows="4" spellcheck="false" aria-describedby="alignment-note alignment-error"></textarea>
-        <p class="note" id="alignment-note"></p>
+        <div class="row">
+          <p class="note" id="alignment-note"></p>
+          <button type="button" id="alignment-clear" class="quiet" hidden>Remove<span class="hidden"> alignment</span></button>
+        </div>
       </div>
       <div class="row lookup">
         <label for="protein">Or start from a human protein</label>
@@ -123,113 +136,107 @@
       </details>
     </fieldset>
 
-    <div class="row">
-      <button type="submit" id="run" class="primary" disabled>Calculate</button>
-      <button type="button" id="cancel" hidden>Cancel</button>
-      <div id="progress" hidden>
-        <label for="bar" id="stage"></label>
-        <progress id="bar" max="1" value="0"></progress>
-      </div>
-    </div>
+    <button type="submit" id="run" class="primary" disabled>Calculate</button>
     <p class="error" id="run-error" role="alert"></p>
   </form>
-</section>
-
-<section class="page" id="page-results" aria-label="Results" hidden>
-  <p id="empty" class="card">No results yet. Load an alignment on the <a href="#input">Input</a> page and select Calculate, or try the example there.</p>
-  <p id="stale" class="banner" role="status" hidden>The inputs have changed. These results are from the previous calculation. <a href="#input">Calculate again</a></p>
-  <div id="report" hidden>
-    <div class="row title">
-      <h1 id="summary-title" tabindex="-1"></h1>
-      <span class="facts" id="facts"></span>
-      <div class="row">
-        <label for="palette">Colors</label>
-        <select id="palette">
-          <option value="managua">Managua</option>
-          <option value="consurf">ConSurf</option>
-        </select>
-      </div>
-      <details class="menu" id="exports">
-        <summary class="button">Download</summary>
-        <div class="card">
-          <button type="button" data-file="tsv">Table (TSV)</button>
-          <button type="button" data-file="json">JSON</button>
-          <button type="button" data-file="grades">ConSurf grades</button>
-          <button type="button" data-file="nwk">Tree</button>
-          <button type="button" data-file="pdb">Structure with grades</button>
-        </div>
-      </details>
-    </div>
-    <ul id="warnings" class="banner"></ul>
-
-    <div id="grid">
-      <section class="card stage" id="viewer-section" aria-label="Structure">
-        <div class="switch" id="style" role="group" aria-label="Structure style">
-          <button type="button" data-style="cartoon" aria-pressed="true">Cartoon</button>
-          <button type="button" data-style="sphere" aria-pressed="false">Spheres</button>
-        </div>
-        <div class="view" id="viewer"></div>
-        <p class="note" id="viewer-note"></p>
-      </section>
-      <div class="side">
-        <section class="card" id="picked" aria-label="Selected residue">
-          <div id="picked-letter"></div>
-          <div aria-live="polite"><b id="picked-grade"></b><p id="picked-score"></p></div>
-          <div id="picked-mix"></div>
-        </section>
-        <section class="card" id="sequence-card" aria-labelledby="sequence-title">
-          <div class="row"><h2 id="sequence-title">Sequence</h2><span class="note">* low confidence: few sequences, or a wide interval</span></div>
-          <div id="sequence" role="group" aria-label="Residues with their grades. Use the arrow keys to move."></div>
-          <div class="key"><span>Variable</span><span class="scale" aria-hidden="true"></span><span>Conserved</span></div>
-        </section>
-      </div>
-    </div>
-
-    <section class="card" aria-labelledby="chart-title">
-      <h2 id="chart-title">Rate along the sequence</h2>
-      <p class="note" id="chart-note"></p>
-      <div id="chart" role="img" aria-label="Bar chart of the rate of each residue. The table below has the numbers."></div>
-    </section>
-
-    <section class="card" aria-labelledby="table-title">
-      <h2 id="table-title">Scores</h2>
-      <p class="note">A low score means slow evolution, so a conserved residue. Scores and grades are relative to this protein and cannot be compared between proteins.</p>
-      <div id="table" tabindex="0" role="region" aria-labelledby="table-title">
-        <table>
-          <thead><tr><th>Position</th><th>Residue</th><th>Grade</th><th>Score</th><th>25% to 75%</th><th>Sequences</th><th class="left">Residues in the column</th></tr></thead>
-          <tbody id="rows"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="card" aria-labelledby="settings-title">
-      <h2 id="settings-title">How this was calculated</h2>
-      <dl id="settings"></dl>
-      <p class="note">Please cite the matrix and the papers listed under <a href="#about">About</a>.</p>
-    </section>
   </div>
 </section>
 
-<section class="page text card" id="page-help" aria-labelledby="help-title" hidden>
-  <h1 id="help-title">Help</h1>
-  <h2>What you need</h2>
-  <p>An alignment of your protein with related proteins, 10 sequences or more. rust4site does not search for related proteins or align them. <strong>Try the example</strong> on the Input page shows what a finished run looks like.</p>
+<section id="report" aria-label="Results" hidden>
+  <div class="row title">
+    <h1 id="summary-title" tabindex="-1"></h1>
+    <span class="facts" id="facts"></span>
+    <div class="row">
+      <label for="palette">Colors</label>
+      <select id="palette">
+        <option value="managua">Managua</option>
+        <option value="consurf">ConSurf</option>
+      </select>
+    </div>
+    <details class="menu" id="exports">
+      <summary class="button">Download</summary>
+      <div class="card">
+        <button type="button" data-file="tsv">Table (TSV)</button>
+        <button type="button" data-file="json">JSON</button>
+        <button type="button" data-file="grades">ConSurf grades</button>
+        <button type="button" data-file="nwk">Tree</button>
+        <button type="button" data-file="pdb">Structure with grades</button>
+      </div>
+    </details>
+  </div>
+  <ul id="warnings" class="banner"></ul>
+
+  <div id="grid">
+    <section class="card stage" id="viewer-section" aria-label="Structure">
+      <div class="switch" id="style" role="group" aria-label="Structure style">
+        <button type="button" data-style="cartoon" aria-pressed="true">Cartoon</button>
+        <button type="button" data-style="sphere" aria-pressed="false">Spheres</button>
+      </div>
+      <div class="view" id="viewer"></div>
+      <p class="note" id="viewer-note"></p>
+    </section>
+    <div class="side">
+      <section class="card" id="picked" aria-label="Selected residue">
+        <div id="picked-letter"></div>
+        <div aria-live="polite"><b id="picked-grade"></b><p id="picked-score"></p></div>
+        <div id="picked-mix"></div>
+      </section>
+      <section class="card" id="sequence-card" aria-labelledby="sequence-title">
+        <div class="row"><h2 id="sequence-title">Sequence</h2><span class="note">* low confidence: few sequences, or a wide interval</span></div>
+        <div id="sequence" role="group" aria-label="Residues with their grades. Use the arrow keys to move."></div>
+        <div class="key"><span>Variable</span><span class="scale" aria-hidden="true"></span><span>Conserved</span></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="chart-title">
+    <h2 id="chart-title">Rate along the sequence</h2>
+    <p class="note" id="chart-note"></p>
+    <div id="chart" role="img" aria-label="Bar chart of the rate of each residue. The table below has the numbers."></div>
+  </section>
+
+  <details class="card" id="scores">
+    <summary><h2 id="table-title">Scores</h2></summary>
+    <p class="note">A low score means slow evolution, so a conserved residue. Scores and grades are relative to this protein and cannot be compared between proteins.</p>
+    <div id="table" tabindex="0" role="region" aria-labelledby="table-title">
+      <table>
+        <thead><tr><th>Position</th><th>Residue</th><th>Grade</th><th>Score</th><th>25% to 75%</th><th>Sequences</th><th class="left">Residues in the column</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <section class="card" aria-labelledby="settings-title">
+    <h2 id="settings-title">How this was calculated</h2>
+    <dl id="settings"></dl>
+    <p class="note">Please cite the matrix and the papers listed under <a href="#about">About and citations</a>.</p>
+  </section>
+</section>
+</main>
+<footer>rust4site is free software (GPL) and an independent implementation, not made by the ConSurf team. <a href="#about">About and citations</a></footer>
+
+<dialog id="panel" aria-labelledby="panel-title" closedby="any">
+<div class="row" id="panel-head"><h2 id="panel-title"></h2><button type="button" id="panel-close">Close</button></div>
+
+<section class="text" id="help" hidden>
+  <h3>What you need</h3>
+  <p>An alignment of your protein with related proteins, 10 sequences or more. rust4site does not search for related proteins or align them. <strong>Try the example</strong> on the start page shows what a finished run looks like.</p>
   <p>For a human protein, <strong>Fetch alignment</strong> gets a precomputed alignment from <a href="https://greenfold.dsdd.one">GreenFold</a>. It sends the name you typed to that site, and nothing else. As with any web page, the site also sees your IP address and browser version, and its logs can keep all three. GreenFold is free for non-commercial use. These alignments often have thousands of sequences, so up to 150 are used, chosen as ConSurf does: they cover at least 60% of your protein, are 35% to 95% identical to it, do not repeat each other, and are taken evenly from the closest to the most distant.</p>
-  <h2>Reading the results</h2>
+  <h3>Reading the results</h3>
   <p>The <strong>score</strong> is the evolutionary rate of a residue compared with the rest of the protein. A low score means slow evolution, so a conserved residue.</p>
   <p>The <strong>grade</strong> sorts the scores into nine steps, from 1 (variable) to 9 (conserved). Do not compare scores or grades between proteins.</p>
   <p>An asterisk (<strong>*</strong>) marks low confidence: fewer than 6 sequences have a residue there, or the 25% to 75% interval spans 4 grades or more.</p>
   <p>The sequence, the structure and the chart are linked: point at a residue in one of them to see it in the others. With the keyboard, use the arrow keys in the sequence.</p>
-  <h2>Modern or classic</h2>
+  <p><strong>Edit inputs</strong> opens the inputs beside the results. A new alignment, tree, matrix or algorithm needs a new calculation. Another structure or chain does not, and shows at once.</p>
+  <h3>Modern or classic</h3>
   <p><strong>Modern</strong> fits the branch lengths of the tree and the variation in rates fully, and uses more rate categories. The most conserved residue sets the width of the grades below the average score, and the most variable residue sets it above. ConSurf's current programs do the same. It is slower: large alignments can take a minute or more.</p>
   <p><strong>Classic</strong> uses the settings that ConSurf gives to rate4site 3.0.0, and the older ConSurf rule for grades: the most conserved residue sets the width of all of them, so more residues get grade 1. Choose it to compare with older results, usually with the JTT matrix.</p>
 </section>
 
-<section class="page text card" id="page-about" aria-labelledby="about-title" hidden>
-  <h1 id="about-title">About</h1>
+<section class="text" id="about" hidden>
   <p>rust4site is an independent implementation of the method behind ConSurf and Rate4Site. It is not made or endorsed by their authors. It is free software under the GPL, version 3 or later (<a href="https://github.com/HauserGroup/rust4site">source code</a>).</p>
   <p>The calculation runs in this browser, and your files are never uploaded. Only Fetch alignment contacts another site, with the protein name you typed.</p>
-  <h2>Please cite</h2>
+  <h3>Please cite</h3>
   <p>The method:</p>
   <ul>
     <li>Pupko T, Bell RE, Mayrose I, Glaser F, Ben-Tal N (2002) Rate4Site. <i>Bioinformatics</i> 18(suppl 1):S71-S77. <a href="https://doi.org/10.1093/bioinformatics/18.suppl_1.S71">doi:10.1093/bioinformatics/18.suppl_1.S71</a></li>
@@ -244,13 +251,13 @@
   </ul>
   <p>The matrix you used. Its paper is named with the results and in the downloads.</p>
   <p>GreenFold, when you fetched the alignment there: GreenFold. Data Science for Drug Design, University of Copenhagen. <a href="https://greenfold.dsdd.one/">https://greenfold.dsdd.one/</a>. Give the service version, the snapshot and the date you accessed it, which are named with the results.</p>
-  <h2>Credits</h2>
+  <h3>Credits</h3>
   <ul>
     <li>Structure view: <a href="https://3dmol.org">3Dmol.js</a>, Rego N, Koes D (2015) <i>Bioinformatics</i> 31:1322-1324. <a href="https://doi.org/10.1093/bioinformatics/btu829">doi:10.1093/bioinformatics/btu829</a></li>
     <li>Grade colors: managua, from Scientific colour maps by Fabio Crameri (<a href="https://doi.org/10.5281/zenodo.24343380">Crameri 2026</a>; <a href="https://doi.org/10.1038/s41467-020-19160-7">Crameri, Shephard and Heron 2020</a>)</li>
     <li>Numerical routines: <a href="https://github.com/HauserGroup/curvebook">CurveBook</a></li>
   </ul>
 </section>
-</main>
+</dialog>
 </body>
 </html>

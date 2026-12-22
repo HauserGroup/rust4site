@@ -12,9 +12,13 @@ const narrow = matchMedia("(max-width: 900px)");
 
 // Contents of the optional files. The alignment lives in its text box.
 const files = { structure: null, tree: null };
+const names = { alignment: "", structure: "", tree: "" };
 /** Where the alignment in the box was fetched from. Null once it is edited. */
 let alignmentSource = null;
+/** The answer of the last calculation, with the inputs it was made from. */
 let result = null;
+/** What is being calculated, for the bar at the top. Null when nothing is. */
+let running = null;
 let selected = 0;
 let viewer = null;
 let hero = null;
@@ -28,26 +32,105 @@ const capitalized = (text) => text[0].toUpperCase() + text.slice(1);
 const count = (number) => number.toLocaleString("en");
 const isDark = () => (document.documentElement.dataset.theme ?? (systemDark.matches ? "dark" : "light")) === "dark";
 
-// --- Pages ------------------------------------------------------------------------------------
+// --- Views ------------------------------------------------------------------------------------
 
-/** Shows the page named in the address, so the browser's Back button works. */
-function showPage() {
-  const names = ["input", "results", "help", "about"];
-  const name = names.find((n) => location.hash === `#${n}`) ?? "input";
-  for (const n of names) $(`page-${n}`).hidden = n !== name;
-  for (const link of document.querySelectorAll("nav a")) {
-    if (link.hash === `#${name}`) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
+/** "start" or "results". The address names it, so the browser's Back and Forward buttons work. */
+let view = "start";
+
+function show(name) {
+  view = name;
+  $("start").hidden = view !== "start";
+  $("report").hidden = view !== "results";
+  $("return").hidden = !result;
   scrollTo(0, 0);
-  if (name === "results") {
+  if (view === "results") {
     viewer?.resize();
     viewer?.render();
-  }
-  if (name === "input") showHero();
+  } else showHero();
   spinHero();
+  showStatus();
+  sync();
 }
-addEventListener("hashchange", showPage);
+
+const address = (name) => (name === "results" ? "#results" : location.pathname + location.search);
+
+function go(name) {
+  if (name !== view) history.pushState(null, "", address(name));
+  show(name);
+}
+
+/** Follows the address. Help and About open over the current view, which keeps its address. */
+function followAddress() {
+  const name = location.hash.slice(1);
+  if (name === "help" || name === "about") {
+    history.replaceState(null, "", address(view));
+    show(view);
+    openPanel(name);
+    return;
+  }
+  const next = name === "results" && result ? "results" : "start";
+  if (name === "results" && !result) history.replaceState(null, "", address(next));
+  closePanel();
+  show(next);
+}
+addEventListener("hashchange", followAddress);
+addEventListener("click", (event) => {
+  const link = event.target.closest?.('a[href="#help"], a[href="#about"]');
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  openPanel(link.hash.slice(1));
+});
+
+const PANELS = { inputs: "Inputs", help: "Help", about: "About and citations" };
+
+/** The browser keeps the focus inside, closes on Escape and gives the focus back. */
+function openPanel(name) {
+  returnForm();
+  $("panel-title").textContent = PANELS[name];
+  for (const id of ["help", "about"]) $(id).hidden = id !== name;
+  // There is one form. It moves here and back, so nothing typed is lost.
+  if (name === "inputs") $("panel").append($("inputs"));
+  if (!$("panel").open) $("panel").showModal();
+  $("panel").scrollTop = 0;
+}
+
+function returnForm() {
+  if ($("panel").contains($("inputs"))) $("slot").append($("inputs"));
+}
+
+function closePanel() {
+  $("panel").close();
+  returnForm();
+}
+$("panel").addEventListener("close", returnForm);
+$("panel-close").addEventListener("click", closePanel);
+$("edit").addEventListener("click", () => {
+  $("options").open = true;
+  openPanel("inputs");
+});
+$("return").addEventListener("click", () => {
+  go("results");
+  $("summary-title").focus({ preventScroll: true });
+});
+$("new").addEventListener("click", () => {
+  // The results stay as they are, so leave them before the inputs change.
+  go("start");
+  $("protein").value = "";
+  useAlignment("");
+  treeChanged(null);
+  structureChanged(null);
+  $("own").focus({ preventScroll: true });
+});
+
+/** The bar at the top: what was or is being calculated, and what can be done with it. */
+function showStatus() {
+  $("status").hidden = !running && view !== "results";
+  $("status").classList.toggle("running", Boolean(running));
+  const [name, ...rest] = running ?? result?.labels ?? [""];
+  $("what").replaceChildren(element("b", { textContent: name }), ...rest.map((text) => element("span", { textContent: text })));
+  $("progress").hidden = !running;
+  $("edit").hidden = $("new").hidden = Boolean(running);
+}
 
 // --- Worker -----------------------------------------------------------------------------------
 
@@ -92,11 +175,62 @@ function showFailure({ input, message }) {
   if (input === "tree" || input === "structure") $("options").open = true;
 }
 
-function inputsChanged() {
+/** Shows a failed calculation beside the input that caused it, wherever the form is. */
+function goToFailure(failure) {
+  if (view === "results") openPanel("inputs");
+  showFailure(failure);
+  $(failure.input).focus({ preventScroll: true });
+  $(`${failure.input}-error`).scrollIntoView({ block: "center" });
+}
+
+const chosenChain = () => (files.structure === null || $("chain-row").hidden ? null : $("chain").value);
+/** The inputs that the scores depend on. */
+const scoreInputs = () => [$("alignment").value, $("query").value, $("matrix").value, $("algorithm").value, files.tree];
+/** The inputs that only decide how the scores are shown. */
+const structureInputs = () => [files.structure, chosenChain()];
+const same = (left, right) => left.every((value, index) => value === right[index]);
+
+function labels() {
+  const all = [names.alignment, $("query").value, `${$("algorithm").selectedOptions[0].text}, ${$("matrix").value}`];
+  if (files.tree !== null) all.push(`Tree ${names.tree}`);
+  if (files.structure !== null) all.push(`Structure ${names.structure}`);
+  return all;
+}
+
+/** Compares the inputs with those of the results. New scores wait for the user, a new structure does not. */
+function sync() {
   showOptions();
   if (!result) return;
-  $("stale").hidden = false;
-  $("report").classList.add("stale");
+  const stale = !running && !same(result.scored, scoreInputs());
+  $("stale").textContent = stale ? "Inputs changed. These are the previous results." : "";
+  $("again").hidden = !stale;
+  $("run").textContent = "Calculate again";
+  $("report").classList.toggle("stale", stale || Boolean(running));
+  if (!stale && !running && view === "results" && !same(result.placed, structureInputs())) placeScores();
+}
+
+/** Puts the scores on the chosen structure and chain, without calculating them again. */
+async function placeScores() {
+  const target = result;
+  const placed = structureInputs();
+  target.placed = placed;
+  target.labels = labels();
+  showStatus();
+  $("structure-error").textContent = "";
+  const map = (structure, chain) => ask("map", JSON.stringify({ report: target.report, structure, chain }));
+  let mapped;
+  try {
+    mapped = await map(...placed).catch(async (failure) => failure && { ...(await map(null, null)), failure });
+  } catch {
+    // Cancelled together with the worker.
+  }
+  if (!mapped || result !== target || target.placed !== placed) return;
+  target.mapped = mapped;
+  showMapped();
+}
+
+function setReady(ready) {
+  $("run").disabled = $("again").disabled = !ready;
 }
 
 /** Says what is chosen under Options, which may be closed. */
@@ -111,12 +245,14 @@ function showOptions() {
 let alignmentVersion = 0;
 
 /** Reads the names from the alignment, and keeps the chosen query when it is still there. */
-async function alignmentChanged(preferred = $("query").value, source = null) {
+async function alignmentChanged({ query = $("query").value || result?.scored[1], source = null, name = "Pasted alignment" } = {}) {
   alignmentSource = source;
-  inputsChanged();
+  names.alignment = name;
+  sync();
   const version = ++alignmentVersion;
   const text = $("alignment").value;
-  $("run").disabled = true;
+  setReady(false);
+  $("alignment-clear").hidden = !text;
   for (const id of ["alignment-error", "query-error", "tree-error", "run-error", "alignment-note", "protein-note"]) $(id).textContent = "";
   let summary = null;
   if (text.trim()) {
@@ -127,22 +263,24 @@ async function alignmentChanged(preferred = $("query").value, source = null) {
     }
   }
   if (version !== alignmentVersion) return;
-  const names = summary?.names ?? [];
-  $("query").replaceChildren(...names.map((name) => new Option(name)));
-  if (names.includes(preferred)) $("query").value = preferred;
+  const sequences = summary?.names ?? [];
+  $("query").replaceChildren(...sequences.map((sequence) => new Option(sequence)));
+  if (sequences.includes(query)) $("query").value = query;
   $("query-row").hidden = !summary;
-  $("run").disabled = !summary;
-  if (summary) $("alignment-note").textContent = `${summary.format}, ${count(names.length)} sequences, ${count(summary.columns)} columns`;
+  setReady(summary && !running);
+  if (summary) $("alignment-note").textContent = `${summary.format}, ${count(sequences.length)} sequences, ${count(summary.columns)} columns`;
+  sync();
 }
 
 async function structureChanged(text, name = "") {
   files.structure = text;
-  inputsChanged();
+  names.structure = name;
+  showOptions();
   $("structure-error").textContent = "";
   $("structure-note").textContent = name;
   $("structure-clear").hidden = text === null;
   $("chain-row").hidden = true;
-  if (text === null) return;
+  if (text === null) return sync();
   try {
     const chains = await ask("structure", text);
     if (files.structure !== text) return;
@@ -151,11 +289,13 @@ async function structureChanged(text, name = "") {
   } catch (failure) {
     if (files.structure === text && failure) showFailure(failure);
   }
+  if (files.structure === text) sync();
 }
 
 function treeChanged(text, name = "") {
   files.tree = text;
-  inputsChanged();
+  names.tree = name;
+  sync();
   $("tree-error").textContent = "";
   $("tree-note").textContent = name;
   $("tree-clear").hidden = text === null;
@@ -179,23 +319,28 @@ function onChosen(id, input, use) {
   });
 }
 
-function useAlignment(text) {
+function useAlignment(text, name) {
   $("alignment").value = text;
-  return alignmentChanged();
+  return alignmentChanged({ name });
 }
 
 let typing;
 $("alignment").addEventListener("input", () => {
-  $("run").disabled = true;
+  setReady(false);
   clearTimeout(typing);
   typing = setTimeout(alignmentChanged, 300);
 });
 onChosen("alignment-file", "alignment", useAlignment);
 onChosen("structure", "structure", structureChanged);
 onChosen("tree", "tree", treeChanged);
-$("structure-clear").addEventListener("click", () => structureChanged(null));
-$("tree-clear").addEventListener("click", () => treeChanged(null));
-for (const id of ["algorithm", "query", "matrix", "chain"]) $(id).addEventListener("change", inputsChanged);
+// The button disappears with the file, so the focus moves to where a new one is chosen.
+for (const [id, clear] of Object.entries({ alignment: () => useAlignment(""), structure: () => structureChanged(null), tree: () => treeChanged(null) })) {
+  $(`${id}-clear`).addEventListener("click", () => {
+    clear();
+    $(id).focus();
+  });
+}
+for (const id of ["algorithm", "query", "matrix", "chain"]) $(id).addEventListener("change", sync);
 
 const hasFiles = (event) => event.dataTransfer?.types.includes("Files");
 // Without this, a file dropped beside the box would replace the page.
@@ -226,7 +371,7 @@ $("example").addEventListener("click", async () => {
     const [alignment, structure] = await Promise.all([fetchText(EXAMPLE.alignment), fetchText(EXAMPLE.structure)]);
     $("alignment").value = alignment;
     treeChanged(null);
-    await Promise.all([alignmentChanged(EXAMPLE.query), structureChanged(structure, "Example: 1LK2")]);
+    await Promise.all([alignmentChanged({ query: EXAMPLE.query, name: "Example alignment" }), structureChanged(structure, "1LK2")]);
     $("inputs").requestSubmit();
   } catch (error) {
     showFailure({ input: "alignment", message: `The example could not be loaded (${error.message}). Reload the page.` });
@@ -277,7 +422,7 @@ async function fetchAlignment() {
     treeChanged(null);
     const today = new Date().toISOString().slice(0, 10);
     const source = `${origin}, accessed ${today}, ${kept} of ${found} sequences selected`;
-    await Promise.all([alignmentChanged(uniprot, source), structureChanged(null)]);
+    await Promise.all([alignmentChanged({ query: uniprot, source, name: `GreenFold ${uniprot}` }), structureChanged(null)]);
     $("protein-note").textContent = `${uniprot} from GreenFold: ${count(found)} sequences found, ${count(suitable)} suitable, ${count(kept)} used.`;
   } catch (failure) {
     if (version !== alignmentVersion) return;
@@ -302,45 +447,43 @@ function showProgress(stage, share) {
   $("bar").value = share;
 }
 
-function setRunning(running) {
-  $("fields").disabled = running;
-  $("run").disabled = running;
-  $("example").disabled = running;
-  $("cancel").hidden = !running;
-  $("progress").hidden = !running;
+function setRunning(what) {
+  running = what;
+  $("fields").disabled = Boolean(running);
+  setReady(!running);
+  $("example").disabled = Boolean(running);
   if (running) showProgress("tree", 0);
+  showStatus();
+  sync();
 }
 
 $("inputs").addEventListener("submit", async (event) => {
   event.preventDefault();
   if ($("run").disabled) return;
   for (const input of INPUTS) $(`${input}-error`).textContent = "";
-  setRunning(true);
-  $("cancel").focus();
-  const request = {
-    alignment: $("alignment").value,
-    source: alignmentSource,
-    query: $("query").value,
-    matrix: $("matrix").value,
-    algorithm: $("algorithm").value,
-    tree: files.tree,
-    structure: files.structure,
-    chain: files.structure === null || $("chain-row").hidden ? null : $("chain").value,
-  };
+  const inputs = { scored: scoreInputs(), placed: structureInputs(), labels: labels() };
+  const [alignment, query, matrix, algorithm, tree] = inputs.scored;
+  const [structure, chain] = inputs.placed;
+  closePanel();
+  setRunning(inputs.labels);
+  $("cancel").focus({ preventScroll: true });
   try {
-    result = await ask("analyze", JSON.stringify(request));
-    setRunning(false);
-    // The structure view needs its page on screen to find its size.
-    history.pushState(null, "", "#results");
-    showPage();
+    const answer = await ask("analyze", JSON.stringify({ alignment, source: alignmentSource, query, matrix, algorithm, tree, structure, chain }));
+    result = { ...answer, ...inputs };
+    // The first chain is used when none was chosen.
+    inputs.placed[1] = answer.mapped.mapping?.chain ?? chain;
+    setRunning(null);
+    // The structure view needs to be on screen to find its size.
+    go("results");
     showResult();
-    $("summary-title").focus({ preventScroll: true });
+    if (!$("panel").open) $("summary-title").focus({ preventScroll: true });
   } catch (failure) {
-    setRunning(false);
-    if (failure) showFailure(failure);
-    $("run").focus();
+    setRunning(null);
+    if (failure) goToFailure(failure);
+    else $(view === "results" ? "edit" : "run").focus();
   }
 });
+$("again").addEventListener("click", () => $("inputs").requestSubmit());
 
 // A cancelled run rejects without a failure: there is nothing to report.
 $("cancel").addEventListener("click", () => restartWorker(null));
@@ -350,15 +493,11 @@ $("cancel").addEventListener("click", () => restartWorker(null));
 const gradeText = (site) => `${site.grade}${site.low_confidence ? "*" : ""}`;
 const siteName = (site) => `${site.residue}${site.position}`;
 
+/** Shows a new calculation. */
 function showResult() {
-  const { report, mapping, structure_failure: structureFailure, files: outputs } = result;
-  $("empty").hidden = true;
-  $("stale").hidden = true;
-  $("report").classList.remove("stale");
-  $("report").hidden = false;
-
+  const { report } = result;
   $("summary-title").textContent = report.query;
-  $("facts").textContent = `${count(report.sequences)} sequences, ${count(report.sites.length)} residues, ${capitalized(report.algorithm)}, ${report.matrix}`;
+  $("facts").textContent = `${count(report.sequences)} sequences, ${count(report.sites.length)} residues`;
   const settings = {
     Algorithm: capitalized(report.algorithm),
     Matrix: report.matrix_reference,
@@ -372,24 +511,32 @@ function showResult() {
   };
   $("settings").replaceChildren(...Object.entries(settings).filter(([, value]) => value).flatMap(([name, value]) =>
     [element("dt", { textContent: name }), element("dd", { textContent: value })]));
-  const warnings = [...report.warnings, ...(mapping?.warnings ?? [])];
-  if (structureFailure) {
-    showFailure(structureFailure);
-    warnings.push(`The structure is not shown. ${structureFailure.message}`);
+  selected = 0;
+  showChart(report.sites);
+  showTable(report.sites);
+  showMapped();
+}
+
+const outputs = () => ({ ...result.files, grades: result.mapped.grades, pdb: result.mapped.pdb });
+
+/** Shows everything that depends on the structure. */
+function showMapped() {
+  const { mapping, failure } = result.mapped;
+  const warnings = [...result.report.warnings, ...(mapping?.warnings ?? [])];
+  if (failure) {
+    showFailure(failure);
+    warnings.push(`The structure is not shown. ${failure.message}`);
   }
   if (mapping && !hasWebGL()) warnings.push("The structure cannot be drawn, because this browser has no WebGL. The scores and downloads are not affected.");
   $("warnings").replaceChildren(...warnings.map((text) => element("li", { textContent: text })));
-  for (const button of $("exports").querySelectorAll("button")) button.hidden = !outputs[button.dataset.file];
+  for (const button of $("exports").querySelectorAll("button")) button.hidden = !outputs()[button.dataset.file];
 
-  selected = 0;
   const drawn = Boolean(mapping) && hasWebGL();
   $("viewer-section").hidden = !drawn;
   $("grid").classList.toggle("plain", !drawn);
   showSequence();
-  showChart(report.sites);
-  showTable(report.sites);
   if (drawn) showStructure();
-  select(0);
+  select(selected);
 }
 
 /** Residues in one row of the sequence. */
@@ -469,7 +616,7 @@ function reveal(box, item, margin) {
 
 /** Shows one site in every view. `from` is the view that asked, which does not scroll itself. */
 function select(index, from) {
-  const { report, mapping } = result;
+  const { report, mapped: { mapping } } = result;
   const site = report.sites[index];
   const old = siteCell(selected);
   old.tabIndex = -1;
@@ -529,6 +676,9 @@ for (const type of ["pointermove", "click"]) {
     point(Math.floor(((event.clientX - left) / width) * result.report.sites.length), "chart");
   });
 }
+$("scores").addEventListener("toggle", () => {
+  if ($("scores").open) reveal($("table"), $("rows").children[selected], 40);
+});
 $("rows").addEventListener("click", (event) => {
   const row = event.target.closest("tr");
   if (row) point(Number(row.dataset.index), "table");
@@ -592,7 +742,7 @@ let paused = stillness.matches;
 function spinHero() {
   $("spin").textContent = paused ? "Turn" : "Pause";
   if (!hero) return;
-  if (paused || $("page-input").hidden) hero.spin(false);
+  if (paused || view !== "start") hero.spin(false);
   else hero.spin("y", 0.35);
 }
 $("spin").addEventListener("click", () => {
@@ -604,16 +754,16 @@ let style = "cartoon";
 let mark = null;
 
 function showStructure() {
-  const { mapping, files: outputs } = result;
+  const { mapping, pdb } = result.mapped;
   $("viewer-note").textContent = `Chain ${mapping.chain}, ${mapping.residues.length} residues matched to the query, `
     + `${Math.round(mapping.identity * 100)}% identical. Gray parts have no score. Drag to turn, scroll to zoom.`;
   viewer ??= createViewer("viewer");
   viewer.removeAllModels();
   viewer.removeAllShapes();
   mark = null;
-  viewer.addModel(outputs.pdb, "pdb");
+  viewer.addModel(pdb, "pdb");
   const pointed = (atom) => {
-    const residue = result.mapping.residues.find((r) => r.id === residueId(atom));
+    const residue = mapping.residues.find((r) => r.id === residueId(atom));
     if (residue) point(residue.position - 1, "structure");
   };
   viewer.setHoverable({ chain: mapping.chain }, true, pointed, () => {});
@@ -626,8 +776,8 @@ function showStructure() {
 }
 
 function paintStructure() {
-  if (!viewer || !result?.mapping) return;
-  const { chain, residues } = result.mapping;
+  if (!viewer || !result?.mapped.mapping) return;
+  const { chain, residues } = result.mapped.mapping;
   const palette = gradeColors();
   const colors = new Map(residues.map((r) => [r.id, palette[r.grade - 1]]));
   const colorfunc = (atom) => colors.get(residueId(atom)) ?? GRAY;
@@ -644,7 +794,7 @@ function markStructure(site, residue) {
   if (mark) viewer.removeShape(mark);
   mark = null;
   viewer.removeAllLabels();
-  const atoms = residue ? viewer.selectedAtoms({ chain: result.mapping.chain, resi: Number.parseInt(residue.id, 10) }).filter((a) => residueId(a) === residue.id) : [];
+  const atoms = residue ? viewer.selectedAtoms({ chain: result.mapped.mapping.chain, resi: Number.parseInt(residue.id, 10) }).filter((a) => residueId(a) === residue.id) : [];
   const atom = atoms.find((a) => a.atom === "CA") ?? atoms[0];
   if (atom) {
     const [ink, paper] = isDark() ? ["#000000", "#ffffff"] : ["#ffffff", "#1b1a1f"];
@@ -703,7 +853,7 @@ $("exports").addEventListener("click", ({ target }) => {
   const kind = target.dataset?.file;
   if (!kind) return;
   const name = result.report.query.replace(/[^\w.-]+/g, "_");
-  const url = URL.createObjectURL(new Blob([result.files[kind]], { type: "text/plain" }));
+  const url = URL.createObjectURL(new Blob([outputs()[kind]], { type: "text/plain" }));
   element("a", { href: url, download: `${name}.${kind}` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   $("exports").open = false;
@@ -720,9 +870,8 @@ $("exports").addEventListener("keydown", (event) => {
 for (const scale of document.querySelectorAll(".scale")) {
   scale.append(...Array.from({ length: 9 }, (_, i) => element("span", { className: `g${i + 1}`, textContent: i + 1 })));
 }
-showOptions();
-showTheme();
 startWorker();
-showPage();
+showTheme();
+followAddress();
 // The browser may restore text after a reload.
 if ($("alignment").value) alignmentChanged();

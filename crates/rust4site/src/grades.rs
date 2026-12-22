@@ -3,10 +3,10 @@
 //! Landau M et al. (2005) Nucleic Acids Res 33:W299-W302. The most extreme sites set the widths of
 //! the grades. Grades therefore rank sites within one protein and do not compare between proteins.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Which sites set the widths of the grades.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum GradeRule {
     /// The most conserved site alone. Grades above the average mirror those below it.
     #[serde(rename = "most conserved site")]

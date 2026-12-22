@@ -1,10 +1,10 @@
 //! One-dimensional minimization: Brent RP (1973) *Algorithms for Minimization without Derivatives*, chapter 5.
 
 use crate::Error;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Where to search and when to stop. `tolerance` is relative to the position of the minimum.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 pub struct Search {
     pub lower: f64,
     pub upper: f64,

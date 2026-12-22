@@ -125,7 +125,7 @@ fn report_states_what_ran() {
     let built = calculate(CLUSTAL, &chosen);
     assert!(output::tsv(&built).contains("grades set by most conserved site\n"));
     assert!(output::consurf_grades(&built, None).contains("set by: most conserved site.\n"));
-    assert_eq!((built.matrix, built.algorithm, built.tree_source), (Matrix::Wag, Algorithm::Classic, "neighbor joining"));
+    assert_eq!((built.matrix, built.algorithm, built.tree_source.as_str()), (Matrix::Wag, Algorithm::Classic, "neighbor joining"));
     assert!(built.matrix_reference.starts_with("WAG. Whelan S, Goldman N (2001)"));
     assert!(!output::tsv(&built).contains("# Alignment:"));
     chosen.alignment_source = Some("GreenFold,\nP69905".into());

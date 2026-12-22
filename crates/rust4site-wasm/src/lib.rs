@@ -92,18 +92,32 @@ struct Request {
 #[derive(Serialize)]
 struct Response {
     report: Report,
-    mapping: Option<Mapping>,
-    /// Set when the scores are fine but do not fit the structure, so a long run is not lost.
-    structure_failure: Option<Failure>,
     files: Files,
+    mapped: Mapped,
 }
 
 #[derive(Serialize)]
 struct Files {
     tsv: String,
     json: String,
-    grades: String,
     nwk: String,
+}
+
+/// Scores that exist, to be put on a structure.
+#[derive(Deserialize)]
+struct MapRequest {
+    report: Report,
+    structure: Option<String>,
+    chain: Option<char>,
+}
+
+/// Everything that depends on the structure. The scores do not.
+#[derive(Serialize)]
+struct Mapped {
+    mapping: Option<Mapping>,
+    /// Set when the scores do not fit the structure, so a long run is not lost.
+    failure: Option<Failure>,
+    grades: String,
     pdb: Option<String>,
 }
 
@@ -132,23 +146,30 @@ fn analyze_request(request: &str, progress: &mut dyn FnMut(Stage, f64)) -> Resul
     let structure = request.structure.as_deref().map(Structure::parse).transpose().map_err(structure_failure)?;
     let report = run(&msa, &options, progress)?;
 
-    let mapped = structure.as_ref().map(|s| {
-        let chain = request.chain.or_else(|| s.chain_ids().first().copied()).unwrap_or('A');
-        s.map(&report, chain)
+    let files = Files { tsv: output::tsv(&report), json: output::json(&report)?, nwk: format!("{}\n", report.tree) };
+    let mapped = map_structure(&report, structure.as_ref(), request.chain);
+    Ok(serde_json::to_string(&Response { report, files, mapped })?)
+}
+
+fn map_structure(report: &Report, structure: Option<&Structure>, chain: Option<char>) -> Mapped {
+    let mapped = structure.map(|s| {
+        let chain = chain.or_else(|| s.chain_ids().first().copied()).unwrap_or('A');
+        s.map(report, chain)
     });
-    let (mapping, structure_failure) = match mapped {
+    let (mapping, failure) = match mapped {
         Some(Ok(mapping)) => (Some(mapping), None),
         Some(Err(error)) => (None, Some(structure_failure(error))),
         None => (None, None),
     };
-    let files = Files {
-        tsv: output::tsv(&report),
-        json: output::json(&report)?,
-        grades: output::consurf_grades(&report, mapping.as_ref()),
-        nwk: format!("{}\n", report.tree),
-        pdb: structure.as_ref().zip(mapping.as_ref()).map(|(s, m)| s.with_grades(m)),
-    };
-    Ok(serde_json::to_string(&Response { report, mapping, structure_failure, files })?)
+    let grades = output::consurf_grades(report, mapping.as_ref());
+    let pdb = structure.zip(mapping.as_ref()).map(|(s, m)| s.with_grades(m));
+    Mapped { mapping, failure, grades, pdb }
+}
+
+fn map_request(request: &str) -> Result<String, Failure> {
+    let request: MapRequest = serde_json::from_str(request)?;
+    let structure = request.structure.as_deref().map(Structure::parse).transpose().map_err(structure_failure)?;
+    Ok(serde_json::to_string(&map_structure(&request.report, structure.as_ref(), request.chain))?)
 }
 
 #[wasm_bindgen]
@@ -176,6 +197,12 @@ pub fn select(request: &str) -> Result<String, JsValue> {
 pub fn inspect_structure(text: &str) -> Result<String, JsValue> {
     let structure = Structure::parse(text).map_err(structure_failure)?;
     Ok(serde_json::to_string(&structure.chain_ids()).map_err(Failure::from)?)
+}
+
+/// Puts the scores of a finished calculation on another structure or chain. Takes and gives JSON.
+#[wasm_bindgen]
+pub fn map(request: &str) -> Result<String, JsValue> {
+    Ok(map_request(request)?)
 }
 
 /// Runs the calculation.
@@ -219,6 +246,19 @@ mod tests {
     }
 
     #[test]
+    fn mapping_later_gives_the_same_as_mapping_at_once() {
+        let names = ["ALA", "CYS", "ASP", "GLU", "PHE", "GLY", "HIS", "ILE", "LYS", "LEU"];
+        let atom = |(i, name): (usize, &&str)| format!("ATOM  {i:5}  CA  {name} B{i:4}      10.000  10.000  10.000  1.00  0.00\n");
+        let pdb: String = names.iter().enumerate().map(atom).collect();
+        let at_once = analyze(&json!({"structure": pdb, "chain": "B"})).unwrap();
+        assert_eq!(at_once["mapped"]["mapping"]["chain"], "B");
+        let plain = analyze(&json!({})).unwrap();
+        let request = json!({"report": plain["report"], "structure": pdb, "chain": "B"}).to_string();
+        let later: Value = serde_json::from_str(&map_request(&request).unwrap()).unwrap();
+        assert_eq!(later, at_once["mapped"]);
+    }
+
+    #[test]
     fn selecting_names_the_query() {
         let picked: Value = serde_json::from_str(&select_request(&json!({"alignment": ALIGNMENT, "query": "P1"}).to_string()).unwrap()).unwrap();
         assert!(picked["alignment"].as_str().unwrap().starts_with(">P1\nACDEFGHIKL\n"));
@@ -230,8 +270,8 @@ mod tests {
     fn scores_survive_a_structure_that_does_not_fit() {
         let pdb: String = (1..12).map(|i| format!("ATOM  {i:5}  CA  TRP A{i:4}      10.000  10.000  10.000  1.00  0.00\n")).collect();
         let response = analyze(&json!({"structure": pdb})).unwrap();
-        assert_eq!(response["structure_failure"]["input"], "structure");
+        assert_eq!(response["mapped"]["failure"]["input"], "structure");
         assert_eq!(response["report"]["sites"].as_array().unwrap().len(), 10);
-        assert_eq!(response["files"]["pdb"], Value::Null);
+        assert_eq!(response["mapped"]["pdb"], Value::Null);
     }
 }

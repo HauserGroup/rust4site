@@ -9,6 +9,25 @@ let result = null;
 let selected = 0;
 let viewer = null;
 
+// --- Pages ------------------------------------------------------------------------------------
+
+/** Shows the page named in the address, so the browser's Back button works. */
+function showPage() {
+  const names = ["input", "results", "help", "about"];
+  const name = names.find((n) => location.hash === `#${n}`) ?? "input";
+  for (const n of names) $(`page-${n}`).hidden = n !== name;
+  for (const link of document.querySelectorAll("nav a")) {
+    if (link.hash === `#${name}`) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  scrollTo(0, 0);
+  if (name === "results") {
+    viewer?.resize();
+    viewer?.render();
+  }
+}
+addEventListener("hashchange", showPage);
+
 // --- Worker -----------------------------------------------------------------------------------
 
 let worker;
@@ -197,12 +216,17 @@ $("inputs").addEventListener("submit", async (event) => {
   };
   try {
     result = await ask("analyze", JSON.stringify(request));
+    setRunning(false);
+    // The structure view needs its page on screen to find its size.
+    history.pushState(null, "", "#results");
+    showPage();
     showResult();
+    $("summary-title").focus({ preventScroll: true });
   } catch (failure) {
+    setRunning(false);
     if (failure) showFailure(failure);
+    $("run").focus();
   }
-  setRunning(false);
-  $("run").focus();
 });
 
 // A cancelled run rejects without a failure: there is nothing to report.
@@ -225,7 +249,6 @@ function showResult() {
   $("stale").hidden = true;
   $("results").classList.remove("stale");
   $("report").hidden = false;
-  if (structureFailure) showFailure(structureFailure);
 
   $("summary-title").textContent = report.query;
   const settings = {
@@ -239,6 +262,10 @@ function showResult() {
   $("settings").replaceChildren(...Object.entries(settings).map(([name, value]) =>
     element("div", {}, element("dt", { textContent: name }), element("dd", { textContent: value }))));
   const warnings = [...report.warnings, ...(mapping?.warnings ?? [])];
+  if (structureFailure) {
+    showFailure(structureFailure);
+    warnings.push(`The structure is not shown. ${structureFailure.message}`);
+  }
   $("warnings").replaceChildren(...warnings.map((text) => element("li", { textContent: text })));
   for (const button of $("exports").querySelectorAll("button")) button.hidden = !outputs[button.dataset.file];
 
@@ -389,6 +416,7 @@ $("exports").addEventListener("click", ({ target }) => {
 
 $("scale").append(...Array.from({ length: 9 }, (_, i) => element("span", { className: `g${i + 1}`, textContent: i + 1 })));
 matrixChanged();
+showPage();
 startWorker();
 // The browser may restore text after a reload.
 if ($("alignment").value) alignmentChanged();

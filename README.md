@@ -9,7 +9,10 @@ or align them. A tree (Newick) and a structure (PDB) are optional.
 
 ## Web page
 
-The page runs the calculation in the browser, and your files are not sent anywhere. To run it:
+**<https://hausergroup.github.io/rust4site/>**
+
+The page runs the calculation in the browser, and your files are not sent anywhere. To run it on your
+own computer:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -107,6 +110,12 @@ GPL-3.0-or-later. Included work by others:
 
 - `crates/rust4site/src/math.rs` is adapted from [CurveBook](https://github.com/HauserGroup/curvebook), MIT license.
 - `web/vendor` has [3Dmol.js](https://3dmol.org), BSD 3-clause license.
+- The grade colors are `managua` from [Scientific colour maps](https://doi.org/10.5281/zenodo.24343380)
+  by Fabio Crameri, MIT license, taken from the R package scico by Thomas Lin Pedersen, MIT license.
+  They stay readable with color vision deficiency. See also Crameri F, Shephard GE, Heron PJ (2020)
+  The misuse of colour in science communication. *Nature Communications* 11:5444,
+  [doi:10.1038/s41467-020-19160-7](https://doi.org/10.1038/s41467-020-19160-7). The web page also
+  offers the original ConSurf colors, for comparison with published figures.
 - The example alignment and structure come from the ConSurf repository. Each matrix in
   `crates/rust4site/data` names its paper.
 

@@ -34,7 +34,8 @@ rust4site is small. Prefer deleting to adding, and one way to do each thing. The
 
 - No requests to other sites: no CDN, fonts or analytics. The page's security policy enforces this.
 - Color never carries meaning alone: grades are also digits, and low confidence is also `*`.
-- Strong color is only for grades. Everything works by keyboard and in light and dark mode.
+- Strong color is for grades. The accent comes from the same palette, and is the only other one.
+- Everything works by keyboard and in light and dark mode.
 - Text from files goes in with `textContent`, never `innerHTML`.
 
 ## License

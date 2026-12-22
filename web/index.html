@@ -6,44 +6,57 @@
 <!-- Nothing may be loaded from, or sent to, another site. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
 <title>rust4site</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="pkg/logo/favicon.svg">
 <link rel="stylesheet" href="style.css">
 <script src="vendor/3Dmol-2.5.3.min.js" defer></script>
 <script src="app.js" type="module"></script>
 </head>
 <body>
-<header>
-  <h1>rust4site</h1>
-  <p>Conservation of each residue in a protein, from an alignment of its homologs. Your files stay in this browser.</p>
-</header>
+<aside>
+  <h1><a href="#input"><picture>
+    <source srcset="pkg/logo/logo-dark.svg" media="(prefers-color-scheme: dark)">
+    <img src="pkg/logo/logo-light.svg" alt="rust4site" width="152">
+  </picture></a></h1>
+  <nav aria-label="Pages">
+    <a href="#input">Input</a>
+    <a href="#results">Results</a>
+    <a href="#help">Help</a>
+    <a href="#about">About</a>
+  </nav>
+</aside>
 <main>
-  <form id="inputs" aria-label="Inputs">
+<section class="page" id="page-input" aria-labelledby="input-title">
+  <h2 id="input-title">Find the conserved parts of a protein</h2>
+  <p class="lead">Scores every residue by how slowly it evolves, from an alignment of related proteins. Your files stay in this browser.</p>
+  <form id="inputs" aria-labelledby="input-title">
     <fieldset id="fields">
       <legend class="hidden">Inputs</legend>
 
       <section>
         <div class="row">
-          <label for="alignment">Alignment</label>
+          <label for="alignment">Which sequences?</label>
           <button type="button" id="example">Load Example</button>
         </div>
+        <textarea id="alignment" rows="6" spellcheck="false" placeholder="Paste an alignment in FASTA, A3M, Clustal or Stockholm format, or choose a file" aria-describedby="alignment-note alignment-error"></textarea>
         <input type="file" id="alignment-file" aria-label="Alignment file">
-        <textarea id="alignment" rows="6" spellcheck="false" placeholder="Choose a file, or paste FASTA, A3M, Clustal or Stockholm text" aria-describedby="alignment-note alignment-error"></textarea>
         <p class="note" id="alignment-note"></p>
         <p class="error" id="alignment-error" role="alert"></p>
       </section>
 
       <section>
-        <label for="query">Query sequence</label>
+        <label for="query">Which one is your protein?</label>
         <select id="query" disabled aria-describedby="query-error"></select>
         <p class="error" id="query-error" role="alert"></p>
       </section>
 
       <section role="radiogroup" aria-labelledby="algorithm-label">
-        <span class="label" id="algorithm-label">Algorithm</span>
+        <span class="label" id="algorithm-label">How should it be calculated?</span>
+        <div class="pair">
         <label class="choice"><input type="radio" name="algorithm" value="modern" checked>
           <span>Modern<small>Fits branch lengths and rate variation fully. Separates fast sites better.</small></span></label>
         <label class="choice"><input type="radio" name="algorithm" value="classic">
           <span>Classic<small>Uses the settings ConSurf gives to rate4site. For comparison with older results.</small></span></label>
+        </div>
       </section>
 
       <section>
@@ -59,8 +72,9 @@
         <p class="note" id="matrix-note"></p>
       </section>
 
+      <div class="pair">
       <section>
-        <label for="structure">Structure <span class="optional">optional, PDB format</span></label>
+        <label for="structure">Is there a known structure? <span class="optional">Optional, PDB format</span></label>
         <div class="row">
           <input type="file" id="structure">
           <button type="button" id="structure-clear" hidden>Remove</button>
@@ -72,15 +86,15 @@
         </div>
         <p class="error" id="structure-error" role="alert"></p>
       </section>
-
       <section>
-        <label for="tree">Tree <span class="optional">optional, Newick format. Built from the alignment otherwise.</span></label>
+        <label for="tree">Do you have a tree? <span class="optional">Optional, Newick format</span></label>
         <div class="row">
           <input type="file" id="tree">
           <button type="button" id="tree-clear" hidden>Remove</button>
         </div>
         <p class="error" id="tree-error" role="alert"></p>
       </section>
+      </div>
     </fieldset>
 
     <div class="run">
@@ -96,12 +110,15 @@
     </div>
   </form>
 
+</section>
+
+<section class="page" id="page-results" aria-label="Results" hidden>
   <div id="results">
-    <p id="empty">Load an alignment and select Calculate. The scores appear here.</p>
-    <p id="stale" class="banner" role="status" hidden>The inputs have changed. These results are from the previous calculation.</p>
+    <p id="empty">No results yet. Fill in <a href="#input">Input</a> and select Calculate.</p>
+    <p id="stale" class="banner" role="status" hidden>The inputs have changed. These results are from the previous calculation. <a href="#input">Calculate again</a></p>
     <div id="report" hidden>
       <section aria-labelledby="summary-title">
-        <h2 id="summary-title"></h2>
+        <h2 id="summary-title" tabindex="-1"></h2>
         <dl id="settings"></dl>
         <ul id="warnings"></ul>
         <div class="row" id="exports" role="group" aria-label="Download">
@@ -120,8 +137,8 @@
           <span class="spacer"></span>
           <label for="palette">Colors</label>
           <select id="palette">
+            <option value="managua">Managua</option>
             <option value="consurf">ConSurf</option>
-            <option value="safe">Color-blind safe</option>
           </select>
         </div>
         <div id="legend">
@@ -150,6 +167,36 @@
       </section>
     </div>
   </div>
+</section>
+
+<section class="page text" id="page-help" aria-labelledby="help-title" hidden>
+  <h2 id="help-title">Help</h2>
+  <h3>What you need</h3>
+  <p>An alignment of your protein with related proteins, 10 sequences or more. rust4site does not search for related proteins or align them. Load Example shows what a finished run looks like.</p>
+  <h3>Reading the results</h3>
+  <p>The <strong>score</strong> is the evolutionary rate of a residue compared with the rest of the protein. A low score means slow evolution, so a conserved residue.</p>
+  <p>The <strong>grade</strong> sorts the scores into nine steps, from 1 (variable) to 9 (conserved). The most conserved residue sets the scale. Do not compare scores or grades between proteins.</p>
+  <p>An asterisk (<strong>*</strong>) marks low confidence: fewer than 6 sequences have a residue there, or the 25% to 75% interval spans 4 grades or more.</p>
+  <h3>Modern or classic</h3>
+  <p><strong>Modern</strong> fits the branch lengths of the tree and the variation in rates fully, and uses more rate categories. It is slower: large alignments can take a minute or more.</p>
+  <p><strong>Classic</strong> uses the settings that ConSurf gives to rate4site. Choose it to compare with older results, usually with the JTT matrix.</p>
+</section>
+
+<section class="page text" id="page-about" aria-labelledby="about-title" hidden>
+  <h2 id="about-title">About</h2>
+  <p>rust4site is a new implementation of the method behind ConSurf and rate4site. The calculation runs in this browser, and nothing you load is sent anywhere. It is free software under the GPL, version 3 or later.</p>
+  <h3>Method</h3>
+  <ul>
+    <li>Site rates: <a href="https://doi.org/10.1093/molbev/msh194">Mayrose and others 2004</a></li>
+    <li>ConSurf: <a href="https://doi.org/10.1093/nar/gkw408">Ashkenazy and others 2016</a></li>
+  </ul>
+  <h3>Credits</h3>
+  <ul>
+    <li>Grade colors: managua, from Scientific colour maps by Fabio Crameri (<a href="https://doi.org/10.5281/zenodo.24343380">Crameri 2026</a>; <a href="https://doi.org/10.1038/s41467-020-19160-7">Crameri, Shephard and Heron 2020</a>)</li>
+    <li>Structure view: <a href="https://3dmol.org">3Dmol.js</a></li>
+    <li>Numerical routines: <a href="https://github.com/HauserGroup/curvebook">CurveBook</a></li>
+  </ul>
+</section>
 </main>
 </body>
 </html>

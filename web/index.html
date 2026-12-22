@@ -7,6 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
 <title>rust4site</title>
 <link rel="icon" href="pkg/logo/favicon.svg">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="style.css">
 <script src="vendor/3Dmol-2.5.3.min.js" defer></script>
 <script src="app.js" type="module"></script>
@@ -14,7 +15,7 @@
 <body>
 <aside>
   <h1><a href="#input"><picture>
-    <source srcset="pkg/logo/logo-dark.svg" media="(prefers-color-scheme: dark)">
+    <source id="dark-logo" srcset="pkg/logo/logo-dark.svg" media="(prefers-color-scheme: dark)">
     <img src="pkg/logo/logo-light.svg" alt="rust4site" width="152">
   </picture></a></h1>
   <nav aria-label="Pages">
@@ -23,6 +24,7 @@
     <a href="#help">Help</a>
     <a href="#about">About</a>
   </nav>
+  <label class="theme"><input type="checkbox" id="dark"> Dark mode</label>
 </aside>
 <main>
 <section class="page" id="page-input" aria-labelledby="input-title">
@@ -175,11 +177,11 @@
   <p>An alignment of your protein with related proteins, 10 sequences or more. rust4site does not search for related proteins or align them. Load Example shows what a finished run looks like.</p>
   <h3>Reading the results</h3>
   <p>The <strong>score</strong> is the evolutionary rate of a residue compared with the rest of the protein. A low score means slow evolution, so a conserved residue.</p>
-  <p>The <strong>grade</strong> sorts the scores into nine steps, from 1 (variable) to 9 (conserved). The most conserved residue sets the scale. Do not compare scores or grades between proteins.</p>
+  <p>The <strong>grade</strong> sorts the scores into nine steps, from 1 (variable) to 9 (conserved). Do not compare scores or grades between proteins.</p>
   <p>An asterisk (<strong>*</strong>) marks low confidence: fewer than 6 sequences have a residue there, or the 25% to 75% interval spans 4 grades or more.</p>
   <h3>Modern or classic</h3>
-  <p><strong>Modern</strong> fits the branch lengths of the tree and the variation in rates fully, and uses more rate categories. It is slower: large alignments can take a minute or more.</p>
-  <p><strong>Classic</strong> uses the settings that ConSurf gives to rate4site 3.0.0. Choose it to compare with older results, usually with the JTT matrix.</p>
+  <p><strong>Modern</strong> fits the branch lengths of the tree and the variation in rates fully, and uses more rate categories. The most conserved residue sets the width of the grades below the average score, and the most variable residue sets it above. ConSurf's current programs do the same. It is slower: large alignments can take a minute or more.</p>
+  <p><strong>Classic</strong> uses the settings that ConSurf gives to rate4site 3.0.0, and the older ConSurf rule for grades: the most conserved residue sets the width of all of them, so more residues get grade 1. Choose it to compare with older results, usually with the JTT matrix.</p>
 </section>
 
 <section class="page text" id="page-about" aria-labelledby="about-title" hidden>

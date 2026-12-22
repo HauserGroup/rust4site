@@ -12,6 +12,8 @@
   --error: light-dark(#a3231b, #f2948c);
   --notice: light-dark(#f3ecd8, #393121);
 }
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
 /* managua from Scientific colour maps by Fabio Crameri, reversed, at the centers of nine equal
    bins. Taken from version 8 through scico 1.5; version 9.0.0 (doi:10.5281/zenodo.24343380) gives
    the same within 2 of 255. Fixed values. See vendor/managua-LICENSE.txt. */
@@ -57,6 +59,7 @@ nav { top: 76px; display: flex; flex-direction: column; }
 nav a { padding: 8px 24px; color: var(--quiet); text-decoration: none; font-weight: 600; border-left: 3px solid transparent; }
 nav a:hover { color: var(--text); }
 nav a[aria-current="page"] { color: var(--accent); border-left-color: var(--accent); }
+.theme { top: 232px; display: flex; align-items: center; gap: 8px; padding: 16px 24px; color: var(--quiet); }
 .page { padding: 24px 32px; }
 #page-input, .text { max-width: 784px; }
 #page-input > h2, .text > h2 { font-size: 18px; }
@@ -87,7 +90,7 @@ button:hover:enabled { border-color: var(--accent); }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; min-width: 160px; }
 :disabled { opacity: 0.55; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input[type="radio"], progress { accent-color: var(--accent); }
+input[type="radio"], input[type="checkbox"], progress { accent-color: var(--accent); }
 .choice { display: flex; gap: 8px; font-weight: normal; }
 .choice small { display: block; }
 progress { width: 100%; }
@@ -142,6 +145,7 @@ tbody tr[aria-selected="true"] { box-shadow: inset 3px 0 var(--accent); font-wei
   nav { flex-direction: row; padding: 0 8px; }
   nav a { padding: 8px; border-left: 0; border-bottom: 3px solid transparent; }
   nav a[aria-current="page"] { border-bottom-color: var(--accent); }
+  .theme { padding: 8px 16px; }
   .page { padding: 16px; }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .pair > .choice + .choice { margin-top: 8px; }

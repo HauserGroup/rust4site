@@ -3,6 +3,7 @@
 //! Empirical Bayes site rates: Mayrose I, Graur D, Ben-Tal N, Pupko T (2004) Mol Biol Evol 21:1781-1791.
 
 use crate::Error;
+use crate::grades::GradeRule;
 use crate::likelihood::{Likelihood, Patterns, Posterior};
 use crate::model::gamma_rates;
 use crate::optimize::{Search, minimize};
@@ -19,6 +20,8 @@ pub struct Settings {
     pub fit_categories: usize,
     /// Rate categories for the final site rates.
     pub rate_categories: usize,
+    /// Which sites set the widths of the grades.
+    pub grade_rule: GradeRule,
 }
 
 impl Settings {
@@ -29,16 +32,19 @@ impl Settings {
             optimize_branches: true,
             fit_categories: 16,
             rate_categories: 64,
+            grade_rule: GradeRule::BothExtremes,
         }
     }
 
-    /// The settings with which ConSurf runs rate4site 3.0.0.
+    /// The settings with which ConSurf runs rate4site 3.0.0, and the grades that ConSurf gave until
+    /// it changed its rule.
     pub fn classic() -> Self {
         Self {
             alpha_search: Search { lower: 0.0, upper: 5.0, start: 1.0, tolerance: 0.1 },
             optimize_branches: false,
             fit_categories: 16,
             rate_categories: 16,
+            grade_rule: GradeRule::MostConserved,
         }
     }
 }

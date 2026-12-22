@@ -258,6 +258,7 @@ function showResult() {
     Alignment: `${report.sequences} sequences, ${report.columns} columns`,
     "Gamma shape": report.alpha.toFixed(3),
     "Log-likelihood": report.log_likelihood.toFixed(2),
+    "Grades set by": capitalized(report.settings.grade_rule),
   };
   $("settings").replaceChildren(...Object.entries(settings).map(([name, value]) =>
     element("div", {}, element("dt", { textContent: name }), element("dd", { textContent: value }))));
@@ -399,9 +400,29 @@ $("palette").addEventListener("change", (event) => {
   document.documentElement.dataset.palette = event.target.value;
   if (result) select(selected, false);
 });
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+// Light or dark follows the system, until the box is set to the other one.
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+function showTheme() {
+  const { theme } = document.documentElement.dataset;
+  const dark = theme ? theme === "dark" : systemDark.matches;
+  $("dark").checked = dark;
+  $("dark-logo").media = dark ? "all" : "not all";
   viewer?.setBackgroundColor(panelColor());
+}
+$("dark").addEventListener("change", ({ target }) => {
+  const { dataset } = document.documentElement;
+  if (target.checked === systemDark.matches) delete dataset.theme;
+  else dataset.theme = target.checked ? "dark" : "light";
+  try {
+    if (dataset.theme) localStorage.setItem("theme", dataset.theme);
+    else localStorage.removeItem("theme");
+  } catch {
+    // Storage is blocked. The choice lasts until the page is closed.
+  }
+  showTheme();
 });
+systemDark.addEventListener("change", showTheme);
+showTheme();
 
 // --- Downloads --------------------------------------------------------------------------------
 

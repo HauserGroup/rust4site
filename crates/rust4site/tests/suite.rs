@@ -3,7 +3,7 @@
 // Clippy's exemption for tests does not reach helper functions.
 #![allow(clippy::unwrap_used)]
 
-use rust4site::{Algorithm, Error, Matrix, Msa, Options, Report, Structure, output, run};
+use rust4site::{Algorithm, Error, GradeRule, Matrix, Msa, Options, Report, Structure, output, run};
 use serde::Deserialize;
 
 const CLUSTAL: &str = include_str!("data/mhc_clustal.aln");
@@ -113,6 +113,7 @@ fn modern_fits_at_least_as_well_as_classic() {
         let classic = calculate(CLUSTAL, &options(Algorithm::Classic, matrix));
         let modern = calculate(CLUSTAL, &options(Algorithm::Modern, matrix));
         assert!(modern.log_likelihood > classic.log_likelihood, "{matrix:?}");
+        assert_eq!(modern.settings.grade_rule, GradeRule::BothExtremes);
         assert_eq!(modern.settings.fit_categories, classic.settings.fit_categories);
         assert!(modern.warnings.is_empty(), "{:?}", modern.warnings);
     }
@@ -122,6 +123,8 @@ fn modern_fits_at_least_as_well_as_classic() {
 fn report_states_what_ran() {
     let mut chosen = options(Algorithm::Classic, Matrix::Wag);
     let built = calculate(CLUSTAL, &chosen);
+    assert!(output::tsv(&built).contains("grades set by most conserved site\n"));
+    assert!(output::consurf_grades(&built, None).ends_with("set by: most conserved site.\n"));
     assert_eq!((built.matrix, built.algorithm, built.tree_source), (Matrix::Wag, Algorithm::Classic, "neighbor joining"));
     chosen.tree = Some(built.tree.clone());
     let given = calculate(CLUSTAL, &chosen);

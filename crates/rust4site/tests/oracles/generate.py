@@ -1,9 +1,9 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Regenerate rate4site.json from two versions of the original C++ program.
+"""Regenerate rate4site.json from two versions of rate4site, and ConSurf's own grading.
 
-    uv run generate.py path/to/3.0.0/rate4site path/to/bundled/rate4site
+    uv run generate.py path/to/3.0.0/rate4site path/to/bundled/rate4site path/to/consurf.py
 
 3.0.0 is the reference for the classic algorithm. Source: github.com/BenTalLab/rate4site_colab
 (commit 6588dea). A fresh clone has file times that make it ask for old autotools, so:
@@ -18,8 +18,14 @@ matrices where both versions find the same alpha are used. Source: github.com/Ro
 (commit 16be890), folder "3rd party software/rate4site.3.2.source_slow/sourceMar09":
 
     make CXXFLAGS="-O3 -std=gnu++98 -fpermissive -w -DDOUBLEREP"
+
+The grades by both extremes come from the function `assign_colors_according_to_r4s_layers` of the
+ConSurf notebook, applied to the scores of 3.0.0. Source: github.com/BenTalLab/consurf (commit
+c6d4651), file consurf.py. That repository has no license, so only the resulting grades are kept here.
 """
 
+import ast
+import io
 import json
 import re
 import subprocess
@@ -55,7 +61,7 @@ def short_names(tree: str, alignment: Path) -> str:
     return tree
 
 
-def run(binaries: dict[str, Path], case: tuple[str, str, str, str, str]) -> dict:
+def run(binaries: dict[str, Path], consurf: Path, case: tuple[str, str, str, str, str]) -> dict:
     program, alignment, query, matrix, flag = case
     with tempfile.TemporaryDirectory() as tmp:
         args = ["-ib", "-a", query, "-s", str(DATA / alignment), "-zn", f"-M{flag}", "-bn"]
@@ -77,18 +83,45 @@ def run(binaries: dict[str, Path], case: tuple[str, str, str, str, str]) -> dict
             "score_high": [float(r[4]) for r in rows],
             "sd": [float(r[5]) for r in rows],
             "sequences_with_residue": [int(r[6]) for r in rows],
+            "grades_by_both_extremes": consurf_grades(consurf, Path(tmp, "scores")) if program == "3.0.0" else None,
         }
+
+
+def consurf_grades(source: Path, scores: Path) -> dict:
+    """Runs only the grading function of the notebook. Its color index 0 to 8 is grade 9 to 1."""
+    name = "assign_colors_according_to_r4s_layers"
+    tree = ast.parse(source.read_text())
+    function = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name][-1:]
+    rows: list[dict] = []
+    scope = {
+        "re": re,
+        "LOG": io.StringIO(),
+        "form": {"ALGORITHM": "Bayes"},
+        "vars": {"gradesPE_Output": rows, "r4s_out": str(scores)},
+        "bayesInterval": 3,
+        "ColorScale": {i: 9 - i for i in range(9)},
+    }
+    exec(compile(ast.Module(function, []), str(source), "exec"), scope)
+    scope[name]()
+    return {
+        "score": [r["COLOR"] for r in rows],
+        "low": [9 - r["INTERVAL_LOW_COLOR"] for r in rows],
+        "high": [9 - r["INTERVAL_HIGH_COLOR"] for r in rows],
+        "low_confidence": [r["ISD"] == 1 for r in rows],
+    }
 
 
 def main() -> None:
     binaries = {"3.0.0": Path(sys.argv[1]).resolve(), "bundled": Path(sys.argv[2]).resolve()}
+    consurf = Path(sys.argv[3]).resolve()
     with ThreadPoolExecutor(4) as pool:
-        cases = list(pool.map(lambda case: run(binaries, case), CASES))
+        cases = list(pool.map(lambda case: run(binaries, consurf, case), CASES))
     out = {
         "generator": "generate.py",
         "programs": {
             "3.0.0": "rate4site 3.0.0 (BenTalLab/rate4site_colab 6588dea)",
             "bundled": "rate4site 3.2 (Rostlab/ConSurf 16be890, source_slow, -DDOUBLEREP)",
+            "grades_by_both_extremes": "consurf.py (BenTalLab/consurf c6d4651)",
         },
         "precision": "scores are printed by rate4site with 4 significant digits",
         "cases": cases,

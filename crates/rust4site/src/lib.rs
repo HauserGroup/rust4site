@@ -15,6 +15,7 @@ mod structure;
 mod tree;
 
 pub use error::Error;
+pub use grades::GradeRule;
 pub use model::Matrix;
 pub use msa::Msa;
 pub use optimize::Search;
@@ -177,7 +178,7 @@ pub fn run(msa: &Msa, options: &Options, progress: &mut dyn FnMut(Stage, f64)) -
     if sd.is_nan() || sd <= 1e-9 * mean {
         return Err(Error::NoVariation);
     }
-    let sites = describe_sites(msa, query, &columns, &all_rates, (mean, sd));
+    let sites = describe_sites(msa, query, &columns, &all_rates, (mean, sd), settings.grade_rule);
     progress(Stage::Rates, 1.0);
 
     Ok(Report {
@@ -212,10 +213,10 @@ fn mean_and_sd(values: impl Iterator<Item = f64> + Clone) -> (f64, f64) {
     (mean, (squares / (count - 1.0)).sqrt())
 }
 
-fn describe_sites(msa: &Msa, query: usize, columns: &[usize], all_rates: &[rates::Rate], (mean, sd): (f64, f64)) -> Vec<Site> {
+fn describe_sites(msa: &Msa, query: usize, columns: &[usize], all_rates: &[rates::Rate], (mean, sd): (f64, f64), rule: GradeRule) -> Vec<Site> {
     let standard = |rate: f64| (rate - mean) / sd;
     let scores: Vec<f64> = columns.iter().map(|&c| standard(all_rates[c].mean)).collect();
-    let scale = grades::Scale::new(&scores);
+    let scale = grades::Scale::new(&scores, rule);
     let site = |(index, (&column, &score)): (usize, (&usize, &f64))| {
         let rate = all_rates[column];
         let (score_low, score_high) = (standard(rate.low), standard(rate.high));

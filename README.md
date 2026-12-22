@@ -1,4 +1,4 @@
-# rust4site
+# <picture><source srcset="assets/logo/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="assets/logo/logo-light.svg" alt="rust4site" width="300"></picture>
 
 Conservation scores for each residue of a protein, from an alignment of its homologs. A new
 implementation in Rust of the method behind [ConSurf](https://github.com/Rostlab/ConSurf) and its
@@ -49,7 +49,7 @@ for site in &report.sites {
 ## Reading the results
 
 - **Score**: the evolutionary rate of the site, standardized over the query. Low is conserved.
-- **Grade**: 9 is conserved, 1 is variable. The scale is set by the most conserved site of the protein,
+- **Grade**: 9 is conserved, 1 is variable. The most extreme sites of the protein set the scale,
   so do not compare scores or grades between proteins.
 - **\***: low confidence. Fewer than 6 sequences have a residue there, or the 25% to 75% interval
   spans 4 grades or more.
@@ -71,6 +71,7 @@ Two settings are yours to choose.
 | Gamma shape | fitted to convergence | the search range and tolerance of rate4site 3.0.0, which stops early |
 | Branch lengths | fitted by maximum likelihood | left as neighbor joining gave them, as ConSurf does |
 | Rate categories for the scores | 64 | 16, which puts a ceiling on fast sites |
+| Width of the grades | set by the most conserved site below the average score and by the most variable site above it, as in current ConSurf | set by the most conserved site alone, as in older ConSurf, so more sites get grade 1 |
 
 Modern takes longer: seconds for tens of sequences, and around half a minute for 300 sequences of
 300 residues.

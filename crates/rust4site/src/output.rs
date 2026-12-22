@@ -13,14 +13,15 @@ pub fn tsv(report: &Report) -> String {
     // Writing to a String cannot fail.
     let _ = writeln!(
         text,
-        "# rust4site {} | query {} | matrix {} | algorithm {:?} | alpha {} | log likelihood {} | tree {}",
+        "# rust4site {} | query {} | matrix {} | algorithm {:?} | alpha {} | log likelihood {} | tree {} | grades set by {}",
         report.version,
         report.query,
         report.matrix.name(),
         report.algorithm,
         report.alpha,
         report.log_likelihood,
-        report.tree_source
+        report.tree_source,
+        report.settings.grade_rule.name()
     );
     for warning in &report.warnings {
         let _ = writeln!(text, "# Warning: {warning}");
@@ -84,6 +85,7 @@ pub fn consurf_grades(report: &Report, mapping: Option<&Mapping>) -> String {
         );
     }
     text.push_str("\n\n* Low confidence: fewer than 6 sequences have a residue here, or the interval spans 4 grades or more.\n");
+    let _ = writeln!(text, "Widths of the grades set by: {}.", report.settings.grade_rule.name());
     text
 }
 

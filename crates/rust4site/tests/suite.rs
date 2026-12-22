@@ -18,6 +18,7 @@ struct Oracle {
 
 #[derive(Deserialize)]
 struct Case {
+    program: String,
     alignment: String,
     query: String,
     matrix: String,
@@ -61,7 +62,7 @@ fn classic_reproduces_rate4site() {
 }
 
 fn compare(case: &Case) {
-    let label = format!("{} {}", case.alignment, case.matrix);
+    let label = format!("{} {} {}", case.program, case.alignment, case.matrix);
     let text = if case.alignment == "1lk2.fasta" { FASTA } else { CLUSTAL };
     let own_tree = Options { query: Some(case.query.clone()), ..options(Algorithm::Classic, case.matrix.parse().unwrap()) };
     let same_tree = Options { tree: Some(case.tree.clone()), ..own_tree.clone() };
@@ -75,19 +76,35 @@ fn compare(case: &Case) {
     for (what, ours, theirs) in [
         ("score", sites().map(|s| s.score).collect::<Vec<_>>(), &case.score),
         ("sd", sites().map(|s| s.score_sd).collect(), &case.sd),
-        ("low", sites().map(|s| s.score_low).collect(), &case.score_low),
         ("high", sites().map(|s| s.score_high).collect(), &case.score_high),
     ] {
         let gap = largest_gap(ours.into_iter(), theirs);
         assert!(gap < 1e-3, "{label}: {what} differs by {gap}");
+    }
+    // Version 3.0.0 puts the lower end of the interval one rate category below the one that holds the
+    // 25% point. The older version does not, and neither do we.
+    if case.program == "3.0.0" {
+        assert!(sites().zip(&case.score_low).all(|(s, theirs)| *theirs < s.score_low), "{label}: low");
+    } else {
+        let gap = largest_gap(sites().map(|s| s.score_low), &case.score_low);
+        assert!(gap < 1e-3, "{label}: low differs by {gap}");
     }
     assert_eq!(sites().map(|s| s.grade).collect::<Vec<_>>(), upstream_grades(&case.score), "{label}");
 
     // rate4site stops its search for pairwise distances at a tolerance of 0.01, so its branch lengths
     // are slightly off. That is not copied, and leaves small differences when each builds its own tree.
     let report = calculate(text, &own_tree);
-    let gap = largest_gap(report.sites.iter().map(|s| s.score), &case.score);
-    assert!((report.alpha - case.alpha).abs() < 1e-6 && gap < 0.1, "{label}: own tree, score differs by {gap}");
+    assert!((report.alpha - case.alpha).abs() < 1e-6, "{label}: own tree, alpha {}", report.alpha);
+    let gaps: Vec<f64> = report.sites.iter().zip(&case.score).map(|(s, theirs)| (s.score - theirs).abs()).collect();
+    if ["wag", "lg"].contains(&case.matrix.as_str()) {
+        // Two ways to join these sequences are nearly tied: the branch between them is 0.0002 long.
+        // The programs choose differently, which moves the few sites that tell the two apart.
+        let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
+        assert!(mean < 0.005, "{label}: own tree, scores differ by {mean} on average");
+    } else {
+        let largest = gaps.into_iter().fold(0.0, f64::max);
+        assert!(largest < 0.02, "{label}: own tree, score differs by {largest}");
+    }
 }
 
 #[test]

@@ -68,7 +68,7 @@ Two settings are yours to choose.
 
 | | Modern (default) | Classic |
 |---|---|---|
-| Gamma shape | fitted to convergence | the search range and tolerance of rate4site, which stops early |
+| Gamma shape | fitted to convergence | the search range and tolerance of rate4site 3.0.0, which stops early |
 | Branch lengths | fitted by maximum likelihood | left as neighbor joining gave them, as ConSurf does |
 | Rate categories for the scores | 64 | 16, which puts a ceiling on fast sites |
 
@@ -77,22 +77,28 @@ Modern takes longer: seconds for tens of sequences, and around half a minute for
 
 ## Compared with rate4site
 
-The tests compare the classic algorithm with rate4site, built from the source in the ConSurf
-repository, on two alignments and with the five matrices that it knows.
+The classic algorithm follows [rate4site 3.0.0](https://github.com/BenTalLab/rate4site_colab), the
+version that the ConSurf notebook uses. The tests compare the two for all six matrices.
 
-- **On the same tree**, scores, standard deviations and intervals agree to the digits that rate4site prints.
+- **On the same tree**, scores, standard deviations, grades and the upper ends of the intervals agree to
+  the digits that rate4site prints.
+- **The lower ends of the intervals** differ. rate4site 3.0.0 reports the rate category below the one
+  that holds the 25% point, and rust4site reports the one that holds it. The rate4site intervals are
+  wider, so more sites count as low confidence there. rust4site agrees with the older rate4site
+  bundled with ConSurf here.
 - **With its own tree**, rust4site differs slightly, because rate4site stops its search for each pairwise
-  distance early (tolerance 0.01) and rust4site does not. In these tests the largest difference in a
-  score is 0.09 with WAG, and below 0.015 with the other matrices.
+  distance early (tolerance 0.01) and rust4site does not. In these tests no score differs by more than
+  0.02, with one exception: when two ways to join sequences are nearly tied, the programs can choose
+  differently. That happens with WAG and LG on the example, where a few sites differ by up to 0.09 and 0.29.
 
-Some behavior of the ConSurf scripts is left out on purpose:
+Results from the older bundled version can differ in more places, because it stops the search for the
+gamma shape even earlier.
+
+Some behavior of the older ConSurf code is left out on purpose:
 
 - Asking for LG ran JTT without saying so. Here the matrix that ran is in every output.
 - A separate slow program was needed for large alignments, to avoid underflow. Likelihoods are rescaled here.
 - Transition probabilities came from a Chebyshev approximation. They come from an eigendecomposition here.
-
-The score file that ships with the ConSurf example has the same scores as the source, but its lower
-interval bounds are one rate category lower. It appears to come from another version of rate4site.
 
 ## Development
 

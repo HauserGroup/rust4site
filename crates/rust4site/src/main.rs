@@ -19,7 +19,7 @@ struct Arguments {
     /// LG, WAG, JTT, Dayhoff, mtREV or cpREV
     #[arg(short, long, default_value = "LG")]
     matrix: Matrix,
-    /// modern, or classic to compare with rate4site as ConSurf runs it
+    /// modern, or classic to compare with rate4site 3.0.0 as ConSurf runs it
     #[arg(short, long, default_value = "modern")]
     algorithm: Algorithm,
     /// Tree in Newick format [default: build one]

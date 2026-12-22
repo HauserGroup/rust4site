@@ -1,12 +1,21 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Regenerate rate4site.json from the original C++ program.
+"""Regenerate rate4site.json from two versions of the original C++ program.
 
-    uv run generate.py path/to/rate4site
+    uv run generate.py path/to/3.0.0/rate4site path/to/bundled/rate4site
 
-Build rate4site from github.com/Rostlab/ConSurf (commit 16be890), folder
-"3rd party software/rate4site.3.2.source_slow/sourceMar09":
+3.0.0 is the reference for the classic algorithm. Source: github.com/BenTalLab/rate4site_colab
+(commit 6588dea). A fresh clone has file times that make it ask for old autotools, so:
+
+    touch aclocal.m4 && sleep 1 && touch configure config.h.in && sleep 1
+    find . -name Makefile.in -exec touch {} + && ./configure CXXFLAGS="-O2 -fpermissive -w"
+    make ACLOCAL=: AUTOCONF=: AUTOMAKE=: AUTOHEADER=:
+
+The older version bundled with ConSurf is the reference for the lower end of the intervals, which
+3.0.0 puts one rate category too low. It has no LG, and stops the search for alpha sooner, so only
+matrices where both versions find the same alpha are used. Source: github.com/Rostlab/ConSurf
+(commit 16be890), folder "3rd party software/rate4site.3.2.source_slow/sourceMar09":
 
     make CXXFLAGS="-O3 -std=gnu++98 -fpermissive -w -DDOUBLEREP"
 """
@@ -21,13 +30,19 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 DATA = HERE.parent / "data"
+MHC = ("mhc_clustal.aln", "Input_pdb_SEQRES_A")
 CASES = [
-    ("mhc_clustal.aln", "Input_pdb_SEQRES_A", "jtt", "j"),
-    ("mhc_clustal.aln", "Input_pdb_SEQRES_A", "wag", "w"),
-    ("mhc_clustal.aln", "Input_pdb_SEQRES_A", "dayhoff", "d"),
-    ("mhc_clustal.aln", "Input_pdb_SEQRES_A", "mtrev", "r"),
-    ("mhc_clustal.aln", "Input_pdb_SEQRES_A", "cprev", "c"),
-    ("1lk2.fasta", "2vaa", "jtt", "j"),
+    ("3.0.0", *MHC, "jtt", "j"),
+    ("3.0.0", *MHC, "wag", "w"),
+    ("3.0.0", *MHC, "dayhoff", "d"),
+    ("3.0.0", *MHC, "mtrev", "r"),
+    ("3.0.0", *MHC, "cprev", "c"),
+    ("3.0.0", *MHC, "lg", "l"),
+    ("3.0.0", "1lk2.fasta", "2vaa", "jtt", "j"),
+    ("bundled", *MHC, "jtt", "j"),
+    ("bundled", *MHC, "wag", "w"),
+    ("bundled", *MHC, "mtrev", "r"),
+    ("bundled", "1lk2.fasta", "2vaa", "jtt", "j"),
 ]
 ROW = re.compile(r"^\s+(\d+)\s+(\w)\s+(\S+)\s+\[\s*(\S+?),\s*(\S+?)\]\s+(\S+)\s+(\d+)/(\d+)")
 
@@ -40,15 +55,16 @@ def short_names(tree: str, alignment: Path) -> str:
     return tree
 
 
-def run(binary: Path, case: tuple[str, str, str, str]) -> dict:
-    alignment, query, matrix, flag = case
+def run(binaries: dict[str, Path], case: tuple[str, str, str, str, str]) -> dict:
+    program, alignment, query, matrix, flag = case
     with tempfile.TemporaryDirectory() as tmp:
         args = ["-ib", "-a", query, "-s", str(DATA / alignment), "-zn", f"-M{flag}", "-bn"]
         files = ["-l", "log", "-o", "scores", "-x", "tree", "-y", "raw"]
-        subprocess.run([binary, *args, *files], cwd=tmp, check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        subprocess.run([binaries[program], *args, *files], cwd=tmp, check=True, capture_output=True, stdin=subprocess.DEVNULL)
         scores = Path(tmp, "scores").read_text()
         rows = [m.groups() for line in scores.splitlines() if (m := ROW.match(line))]
         return {
+            "program": program,
             "alignment": alignment,
             "query": query,
             "matrix": matrix,
@@ -65,12 +81,15 @@ def run(binary: Path, case: tuple[str, str, str, str]) -> dict:
 
 
 def main() -> None:
-    binary = Path(sys.argv[1]).resolve()
+    binaries = {"3.0.0": Path(sys.argv[1]).resolve(), "bundled": Path(sys.argv[2]).resolve()}
     with ThreadPoolExecutor(4) as pool:
-        cases = list(pool.map(lambda case: run(binary, case), CASES))
+        cases = list(pool.map(lambda case: run(binaries, case), CASES))
     out = {
         "generator": "generate.py",
-        "program": "rate4site 3.2 (Rostlab/ConSurf 16be890, source_slow, -DDOUBLEREP)",
+        "programs": {
+            "3.0.0": "rate4site 3.0.0 (BenTalLab/rate4site_colab 6588dea)",
+            "bundled": "rate4site 3.2 (Rostlab/ConSurf 16be890, source_slow, -DDOUBLEREP)",
+        },
         "precision": "scores are printed by rate4site with 4 significant digits",
         "cases": cases,
     }

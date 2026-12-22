@@ -32,10 +32,10 @@ impl Settings {
         }
     }
 
-    /// The settings with which ConSurf runs rate4site 3.2.
+    /// The settings with which ConSurf runs rate4site 3.0.0.
     pub fn classic() -> Self {
         Self {
-            alpha_search: Search { lower: 0.0, upper: 5.0, start: 1.0, tolerance: 0.2 },
+            alpha_search: Search { lower: 0.0, upper: 5.0, start: 1.0, tolerance: 0.1 },
             optimize_branches: false,
             fit_categories: 16,
             rate_categories: 16,

@@ -3,10 +3,11 @@
 Conservation scores for each residue of a protein, from an alignment of its homologs. A new
 implementation in Rust of the method behind [ConSurf](https://github.com/Rostlab/ConSurf) and its
 engine, rate4site. It comes as a web page, a command line tool and a library.
+It is an independent implementation, not made or endorsed by the ConSurf or Rate4Site authors.
 
 You provide the alignment (FASTA, A3M, Clustal or Stockholm). rust4site does not search for homologs
 or align them. For human proteins, the web page can fetch a precomputed alignment from
-[GreenFold](https://greenfold.dsdd.one). A tree (Newick) and a structure (PDB) are optional.
+[GreenFold](https://greenfold.dsdd.one), which is free for non-commercial use. A tree (Newick) and a structure (PDB) are optional.
 
 ## Web page
 
@@ -112,12 +113,33 @@ web/build.sh && cargo build --release && node web/check.mjs   # WebAssembly give
 `AGENTS.md` has the rules for changes. `crates/rust4site/tests/oracles/generate.py` rebuilds the
 reference values.
 
+## Citing
+
+Please cite rust4site (`CITATION.cff`) together with the method:
+
+- Pupko T, Bell RE, Mayrose I, Glaser F, Ben-Tal N (2002) Rate4Site. *Bioinformatics* 18(suppl 1):S71-S77,
+  [doi:10.1093/bioinformatics/18.suppl_1.S71](https://doi.org/10.1093/bioinformatics/18.suppl_1.S71)
+- Mayrose I, Graur D, Ben-Tal N, Pupko T (2004) Empirical Bayesian site rates. *Mol Biol Evol* 21:1781-1791,
+  [doi:10.1093/molbev/msh194](https://doi.org/10.1093/molbev/msh194)
+- Ashkenazy H and others (2016) ConSurf 2016. *Nucleic Acids Res* 44:W344-W350,
+  [doi:10.1093/nar/gkw408](https://doi.org/10.1093/nar/gkw408)
+- Yariv B and others (2023) The "face-lifted" ConSurf. *Protein Sci* 32:e4582,
+  [doi:10.1002/pro.4582](https://doi.org/10.1002/pro.4582)
+- With a structure, also Glaser F and others (2003) *Bioinformatics* 19:163-164,
+  [doi:10.1093/bioinformatics/19.1.163](https://doi.org/10.1093/bioinformatics/19.1.163), and Landau M and
+  others (2005) *Nucleic Acids Res* 33:W299-W302, [doi:10.1093/nar/gki370](https://doi.org/10.1093/nar/gki370)
+
+Cite the matrix you used too. Every output names its paper. If the web page fetched your alignment, cite
+GreenFold (Data Science for Drug Design, University of Copenhagen, <https://greenfold.dsdd.one/>) with the
+service version and date in the output.
+
 ## License
 
 GPL-3.0-or-later. Included work by others:
 
 - `crates/rust4site/src/math.rs` is adapted from [CurveBook](https://github.com/HauserGroup/curvebook), MIT license.
 - `web/vendor` has [3Dmol.js](https://3dmol.org), BSD 3-clause license.
+  Rego N, Koes D (2015) *Bioinformatics* 31:1322-1324, [doi:10.1093/bioinformatics/btu829](https://doi.org/10.1093/bioinformatics/btu829).
 - The grade colors are `managua` from [Scientific colour maps](https://doi.org/10.5281/zenodo.24343380)
   by Fabio Crameri, MIT license, taken from the R package scico by Thomas Lin Pedersen, MIT license.
   They stay readable with color vision deficiency. See also Crameri F, Shephard GE, Heron PJ (2020)
@@ -127,4 +149,3 @@ GPL-3.0-or-later. Included work by others:
 - The example alignment and structure come from the ConSurf repository. Each matrix in
   `crates/rust4site/data` names its paper.
 
-Please cite the method papers in `CITATION.cff`.

@@ -23,6 +23,10 @@ pub fn tsv(report: &Report) -> String {
         report.tree_source,
         report.settings.grade_rule.name()
     );
+    let _ = writeln!(text, "# Matrix: {}", report.matrix_reference);
+    if let Some(source) = &report.alignment_source {
+        let _ = writeln!(text, "# Alignment: {source}");
+    }
     for warning in &report.warnings {
         let _ = writeln!(text, "# Warning: {warning}");
     }
@@ -86,6 +90,10 @@ pub fn consurf_grades(report: &Report, mapping: Option<&Mapping>) -> String {
     }
     text.push_str("\n\n* Low confidence: fewer than 6 sequences have a residue here, or the interval spans 4 grades or more.\n");
     let _ = writeln!(text, "Widths of the grades set by: {}.", report.settings.grade_rule.name());
+    let _ = writeln!(text, "Matrix: {}", report.matrix_reference);
+    if let Some(source) = &report.alignment_source {
+        let _ = writeln!(text, "Alignment: {source}");
+    }
     text
 }
 

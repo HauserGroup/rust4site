@@ -70,11 +70,13 @@ pub struct Options {
     pub algorithm: Algorithm,
     /// Newick text. A neighbor joining tree is built when `None`.
     pub tree: Option<String>,
+    /// Where the alignment came from, to repeat in the results.
+    pub alignment_source: Option<String>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { query: None, matrix: Matrix::Lg, algorithm: Algorithm::Modern, tree: None }
+        Self { query: None, matrix: Matrix::Lg, algorithm: Algorithm::Modern, tree: None, alignment_source: None }
     }
 }
 
@@ -84,9 +86,12 @@ pub struct Report {
     pub version: &'static str,
     pub query: String,
     pub matrix: Matrix,
+    pub matrix_reference: &'static str,
     pub algorithm: Algorithm,
     pub settings: Settings,
     pub alignment_format: &'static str,
+    /// As given in the options.
+    pub alignment_source: Option<String>,
     pub sequences: usize,
     pub columns: usize,
     pub tree_source: &'static str,
@@ -187,9 +192,12 @@ pub fn run(msa: &Msa, options: &Options, progress: &mut dyn FnMut(Stage, f64)) -
         version: VERSION,
         query: query_name,
         matrix: options.matrix,
+        matrix_reference: options.matrix.reference(),
         algorithm: options.algorithm,
         settings,
         alignment_format: msa.format(),
+        // One line, because the text exports keep it in one.
+        alignment_source: options.alignment_source.as_ref().map(|s| s.split_whitespace().collect::<Vec<_>>().join(" ")),
         sequences: msa.rows().len(),
         columns: msa.columns(),
         tree_source: if options.tree.is_some() { "provided" } else { "neighbor joining" },

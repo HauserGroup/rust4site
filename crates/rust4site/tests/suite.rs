@@ -37,7 +37,7 @@ fn calculate(text: &str, options: &Options) -> Report {
 }
 
 fn options(algorithm: Algorithm, matrix: Matrix) -> Options {
-    Options { query: Some(QUERY.into()), algorithm, matrix, tree: None }
+    Options { query: Some(QUERY.into()), algorithm, matrix, tree: None, alignment_source: None }
 }
 
 fn largest_gap(ours: impl Iterator<Item = f64>, theirs: &[f64]) -> f64 {
@@ -124,11 +124,16 @@ fn report_states_what_ran() {
     let mut chosen = options(Algorithm::Classic, Matrix::Wag);
     let built = calculate(CLUSTAL, &chosen);
     assert!(output::tsv(&built).contains("grades set by most conserved site\n"));
-    assert!(output::consurf_grades(&built, None).ends_with("set by: most conserved site.\n"));
+    assert!(output::consurf_grades(&built, None).contains("set by: most conserved site.\n"));
     assert_eq!((built.matrix, built.algorithm, built.tree_source), (Matrix::Wag, Algorithm::Classic, "neighbor joining"));
+    assert!(built.matrix_reference.starts_with("WAG. Whelan S, Goldman N (2001)"));
+    assert!(!output::tsv(&built).contains("# Alignment:"));
+    chosen.alignment_source = Some("GreenFold,\nP69905".into());
     chosen.tree = Some(built.tree.clone());
     let given = calculate(CLUSTAL, &chosen);
     assert_eq!(given.tree_source, "provided");
+    assert!(output::tsv(&given).contains("\n# Alignment: GreenFold, P69905\n"));
+    assert!(output::consurf_grades(&given, None).ends_with("\nAlignment: GreenFold, P69905\n"));
     assert!((given.log_likelihood - built.log_likelihood).abs() < 0.01);
 }
 
@@ -173,5 +178,5 @@ fn structure_gets_the_grades() {
     let row: Vec<&str> = grades.lines().find(|l| l.starts_with("   9\t")).unwrap().split_whitespace().collect();
     let score = format!("{:.3}", report.sites[8].score);
     assert_eq!(row[..5], ["9", "V", "VAL9:A", score.as_str(), "1"]);
-    assert_eq!(output::tsv(&report).lines().count(), report.sites.len() + 2);
+    assert_eq!(output::tsv(&report).lines().count(), report.sites.len() + 3);
 }

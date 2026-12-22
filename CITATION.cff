@@ -6,7 +6,25 @@ authors:
   - name: rust4site contributors
 license: GPL-3.0-or-later
 version: 0.1.0
+license-url: https://github.com/HauserGroup/rust4site/blob/main/LICENSE
+repository-code: https://github.com/HauserGroup/rust4site
+url: https://hausergroup.org/rust4site/
 references:
+  - type: article
+    title: "Rate4Site: an algorithmic tool for the identification of functional regions in proteins by surface mapping of evolutionary determinants within their homologues"
+    authors:
+      - { family-names: Pupko, given-names: T. }
+      - { family-names: Bell, given-names: R. E. }
+      - { family-names: Mayrose, given-names: I. }
+      - { family-names: Glaser, given-names: F. }
+      - { family-names: Ben-Tal, given-names: N. }
+    journal: Bioinformatics
+    year: 2002
+    volume: 18
+    issue: "suppl 1"
+    start: S71
+    end: S77
+    doi: 10.1093/bioinformatics/18.suppl_1.S71
   - type: article
     title: "Comparison of site-specific rate-inference methods for protein sequences: empirical Bayesian methods are superior"
     authors:
@@ -17,8 +35,43 @@ references:
     journal: Molecular Biology and Evolution
     year: 2004
     volume: 21
+    issue: "9"
     start: 1781
     end: 1791
+    doi: 10.1093/molbev/msh194
+  - type: article
+    title: "ConSurf: Identification of Functional Regions in Proteins by Surface-Mapping of Phylogenetic Information"
+    authors:
+      - { family-names: Glaser, given-names: F. }
+      - { family-names: Pupko, given-names: T. }
+      - { family-names: Paz, given-names: I. }
+      - { family-names: Bell, given-names: R. E. }
+      - { family-names: Bechor-Shental, given-names: D. }
+      - { family-names: Martz, given-names: E. }
+      - { family-names: Ben-Tal, given-names: N. }
+    journal: Bioinformatics
+    year: 2003
+    volume: 19
+    issue: "1"
+    start: 163
+    end: 164
+    doi: 10.1093/bioinformatics/19.1.163
+  - type: article
+    title: "ConSurf 2005: the projection of evolutionary conservation scores of residues on protein structures"
+    authors:
+      - { family-names: Landau, given-names: M. }
+      - { family-names: Mayrose, given-names: I. }
+      - { family-names: Rosenberg, given-names: Y. }
+      - { family-names: Glaser, given-names: F. }
+      - { family-names: Martz, given-names: E. }
+      - { family-names: Pupko, given-names: T. }
+      - { family-names: Ben-Tal, given-names: N. }
+    journal: Nucleic Acids Research
+    year: 2005
+    volume: 33
+    start: W299
+    end: W302
+    doi: 10.1093/nar/gki370
   - type: article
     title: "ConSurf 2016: an improved methodology to estimate and visualize evolutionary conservation in macromolecules"
     authors:
@@ -34,3 +87,28 @@ references:
     volume: 44
     start: W344
     end: W350
+    doi: 10.1093/nar/gkw408
+  - type: article
+    title: "Using evolutionary data to make sense of macromolecules with a 'face-lifted' ConSurf"
+    authors:
+      - { family-names: Yariv, given-names: B. }
+      - { family-names: Yariv, given-names: E. }
+      - { family-names: Kessel, given-names: A. }
+      - { family-names: Masrati, given-names: G. }
+      - { family-names: Ben Chorin, given-names: A. }
+      - { family-names: Martz, given-names: E. }
+      - { family-names: Mayrose, given-names: I. }
+      - { family-names: Pupko, given-names: T. }
+      - { family-names: Ben-Tal, given-names: N. }
+    journal: Protein Science
+    year: 2023
+    volume: 32
+    issue: "3"
+    start: e4582
+    doi: 10.1002/pro.4582
+  - type: website
+    title: GreenFold
+    notes: Source of the alignments that the web page fetches for human proteins. Cite it when you used one, with the service version and the date of access.
+    authors:
+      - name: "Data Science for Drug Design, University of Copenhagen"
+    url: https://greenfold.dsdd.one/

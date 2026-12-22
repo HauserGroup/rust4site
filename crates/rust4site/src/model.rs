@@ -42,6 +42,11 @@ impl Matrix {
         }
     }
 
+    /// The paper to cite, from the first line of the table.
+    pub fn reference(self) -> &'static str {
+        self.table().lines().next().map_or("", |line| line.trim_start_matches(['#', ' ']))
+    }
+
     fn table(self) -> &'static str {
         match self {
             Self::Lg => include_str!("../data/lg.dat"),

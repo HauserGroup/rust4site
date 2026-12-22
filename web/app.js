@@ -1,14 +1,32 @@
 const $ = (id) => document.getElementById(id);
 const STAGES = { tree: "Building the tree", fit: "Fitting the model", rates: "Scoring sites" };
-const EXAMPLE = { alignment: "pkg/mhc_clustal.aln", structure: "pkg/1lk2.pdb", query: "Input_pdb_SEQRES_A" };
-const GREENFOLD = "https://greenfold.dsdd.one/v1";
+const EXAMPLE = { alignment: "pkg/mhc_clustal.aln", structure: "pkg/1lk2.pdb", query: "Input_pdb_SEQRES_A", graded: "pkg/example.pdb" };
+const GREENFOLD = "https://greenfold.dsdd.one";
 const INPUTS = ["alignment", "query", "tree", "structure", "run"];
+const GRAY = "#8d8b94";
+
+const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+const phone = matchMedia("(max-width: 600px)");
+const narrow = matchMedia("(max-width: 900px)");
 
 // Contents of the optional files. The alignment lives in its text box.
 const files = { structure: null, tree: null };
+/** Where the alignment in the box was fetched from. Null once it is edited. */
+let alignmentSource = null;
 let result = null;
 let selected = 0;
 let viewer = null;
+let hero = null;
+
+function element(tag, properties = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children);
+  return node;
+}
+const capitalized = (text) => text[0].toUpperCase() + text.slice(1);
+const count = (number) => number.toLocaleString("en");
+const isDark = () => (document.documentElement.dataset.theme ?? (systemDark.matches ? "dark" : "light")) === "dark";
 
 // --- Pages ------------------------------------------------------------------------------------
 
@@ -26,6 +44,8 @@ function showPage() {
     viewer?.resize();
     viewer?.render();
   }
+  if (name === "input") showHero();
+  spinHero();
 }
 addEventListener("hashchange", showPage);
 
@@ -69,18 +89,30 @@ function ask(task, text) {
 
 function showFailure({ input, message }) {
   $(`${input}-error`).textContent = message;
+  if (input === "tree" || input === "structure") $("options").open = true;
 }
 
 function inputsChanged() {
+  showOptions();
   if (!result) return;
   $("stale").hidden = false;
-  $("results").classList.add("stale");
+  $("report").classList.add("stale");
+}
+
+/** Says what is chosen under Options, which may be closed. */
+function showOptions() {
+  for (const id of ["algorithm", "matrix"]) $(`${id}-note`).textContent = $(id).selectedOptions[0].dataset.note;
+  const chosen = [$("algorithm").selectedOptions[0].text, $("matrix").value];
+  if (files.structure !== null) chosen.push("with structure");
+  if (files.tree !== null) chosen.push("with tree");
+  $("options-note").textContent = chosen.join(", ");
 }
 
 let alignmentVersion = 0;
 
 /** Reads the names from the alignment, and keeps the chosen query when it is still there. */
-async function alignmentChanged(preferred = $("query").value) {
+async function alignmentChanged(preferred = $("query").value, source = null) {
+  alignmentSource = source;
   inputsChanged();
   const version = ++alignmentVersion;
   const text = $("alignment").value;
@@ -91,21 +123,21 @@ async function alignmentChanged(preferred = $("query").value) {
     try {
       summary = await ask("alignment", text);
     } catch (failure) {
-      if (version === alignmentVersion) showFailure(failure);
+      if (version === alignmentVersion && failure) showFailure(failure);
     }
   }
   if (version !== alignmentVersion) return;
   const names = summary?.names ?? [];
   $("query").replaceChildren(...names.map((name) => new Option(name)));
   if (names.includes(preferred)) $("query").value = preferred;
-  $("query").disabled = !summary;
+  $("query-row").hidden = !summary;
   $("run").disabled = !summary;
-  if (summary) $("alignment-note").textContent = `${summary.format}, ${names.length} sequences, ${summary.columns} columns`;
+  if (summary) $("alignment-note").textContent = `${summary.format}, ${count(names.length)} sequences, ${count(summary.columns)} columns`;
 }
 
 async function structureChanged(text, name = "") {
-  inputsChanged();
   files.structure = text;
+  inputsChanged();
   $("structure-error").textContent = "";
   $("structure-note").textContent = name;
   $("structure-clear").hidden = text === null;
@@ -117,24 +149,20 @@ async function structureChanged(text, name = "") {
     $("chain").replaceChildren(...chains.map((chain) => new Option(chain)));
     $("chain-row").hidden = false;
   } catch (failure) {
-    if (files.structure === text) showFailure(failure);
+    if (files.structure === text && failure) showFailure(failure);
   }
 }
 
-function treeChanged(text) {
-  inputsChanged();
+function treeChanged(text, name = "") {
   files.tree = text;
+  inputsChanged();
   $("tree-error").textContent = "";
+  $("tree-note").textContent = name;
   $("tree-clear").hidden = text === null;
 }
 
-function matrixChanged() {
-  $("matrix-note").textContent = $("matrix").selectedOptions[0].dataset.note;
-}
-
-/** Calls `use` with the text of the chosen file, or shows why it could not be read. */
-async function readChosen(event, input, use) {
-  const [file] = event.target.files;
+/** Calls `use` with the text of the file, or shows why it could not be read. */
+async function readFile(file, input, use) {
   if (!file) return;
   try {
     await use(await file.text(), file.name);
@@ -143,45 +171,67 @@ async function readChosen(event, input, use) {
   }
 }
 
+/** Choosing the same file again should read it again, so the browser's own choice is cleared. */
+function onChosen(id, input, use) {
+  $(id).addEventListener("change", ({ target }) => {
+    readFile(target.files[0], input, use);
+    target.value = "";
+  });
+}
+
+function useAlignment(text) {
+  $("alignment").value = text;
+  return alignmentChanged();
+}
+
 let typing;
 $("alignment").addEventListener("input", () => {
   $("run").disabled = true;
   clearTimeout(typing);
   typing = setTimeout(alignmentChanged, 300);
 });
-$("alignment-file").addEventListener("change", (event) =>
-  readChosen(event, "alignment", (text) => {
-    $("alignment").value = text;
-    return alignmentChanged();
-  }));
-$("structure").addEventListener("change", (event) => readChosen(event, "structure", (text) => structureChanged(text)));
-$("tree").addEventListener("change", (event) => readChosen(event, "tree", treeChanged));
-$("structure-clear").addEventListener("click", () => {
-  $("structure").value = "";
-  structureChanged(null);
+onChosen("alignment-file", "alignment", useAlignment);
+onChosen("structure", "structure", structureChanged);
+onChosen("tree", "tree", treeChanged);
+$("structure-clear").addEventListener("click", () => structureChanged(null));
+$("tree-clear").addEventListener("click", () => treeChanged(null));
+for (const id of ["algorithm", "query", "matrix", "chain"]) $(id).addEventListener("change", inputsChanged);
+
+const hasFiles = (event) => event.dataTransfer?.types.includes("Files");
+// Without this, a file dropped beside the box would replace the page.
+for (const type of ["dragover", "drop"]) addEventListener(type, (event) => hasFiles(event) && event.preventDefault());
+$("drop").addEventListener("dragover", (event) => hasFiles(event) && $("drop").classList.add("over"));
+$("drop").addEventListener("dragleave", (event) => {
+  if (!$("drop").contains(event.relatedTarget)) $("drop").classList.remove("over");
 });
-$("tree-clear").addEventListener("click", () => {
-  $("tree").value = "";
-  treeChanged(null);
+$("drop").addEventListener("drop", (event) => {
+  $("drop").classList.remove("over");
+  if (hasFiles(event) && !$("fields").disabled) readFile(event.dataTransfer.files[0], "alignment", useAlignment);
 });
-$("matrix").addEventListener("change", matrixChanged);
-for (const id of ["query", "matrix", "chain"]) $(id).addEventListener("change", inputsChanged);
-for (const radio of document.getElementsByName("algorithm")) radio.addEventListener("change", inputsChanged);
+
+$("own").addEventListener("click", () => {
+  $("inputs").scrollIntoView({ behavior: stillness.matches ? "auto" : "smooth" });
+  $("alignment").focus({ preventScroll: true });
+});
+
+async function fetchText(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return response.text();
+}
 
 $("example").addEventListener("click", async () => {
+  $("example").disabled = true;
   try {
-    const [alignment, structure] = await Promise.all(
-      [EXAMPLE.alignment, EXAMPLE.structure].map(async (url) => {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`${url}: ${response.status}`);
-        return response.text();
-      }));
-    for (const id of ["alignment-file", "structure", "tree"]) $(id).value = "";
+    const [alignment, structure] = await Promise.all([fetchText(EXAMPLE.alignment), fetchText(EXAMPLE.structure)]);
     $("alignment").value = alignment;
     treeChanged(null);
     await Promise.all([alignmentChanged(EXAMPLE.query), structureChanged(structure, "Example: 1LK2")]);
+    $("inputs").requestSubmit();
   } catch (error) {
     showFailure({ input: "alignment", message: `The example could not be loaded (${error.message}). Reload the page.` });
+  } finally {
+    $("example").disabled = false;
   }
 });
 
@@ -198,6 +248,15 @@ async function askGreenfold(path) {
   throw new Error(typeof detail === "string" ? `GreenFold: ${detail}` : `GreenFold answered with an error (${response.status}). Try again later.`);
 }
 
+/** The service version and the snapshot of the alignments, which GreenFold asks users to record. */
+async function describeGreenfold(uniprot) {
+  const [service, metadata] = await Promise.all(["openapi.json", `v1/msa_metadata/${encodeURIComponent(uniprot)}`].map(
+    (path) => askGreenfold(path).then((response) => response.json(), () => null)));
+  const version = service?.info?.version ?? "not reported";
+  const snapshot = metadata?.greenfold_msa?.source_snapshot ?? "not reported";
+  return `GreenFold (${GREENFOLD}), service version ${version}, snapshot ${snapshot}, unpaired A3M of ${uniprot}`;
+}
+
 async function fetchAlignment() {
   const typed = $("protein").value.trim();
   $("alignment-error").textContent = "";
@@ -206,16 +265,19 @@ async function fetchAlignment() {
   $("fetch").disabled = true;
   $("protein-note").textContent = "Fetching the alignment …";
   try {
-    const { uniprot } = await (await askGreenfold(`resolve?uniprot=${encodeURIComponent(typed)}`)).json();
-    const deep = await (await askGreenfold(`download_a3m/${encodeURIComponent(uniprot)}?kind=unpaired`)).text();
+    const { uniprot } = await (await askGreenfold(`v1/resolve?uniprot=${encodeURIComponent(typed)}`)).json();
+    const [deep, origin] = await Promise.all([
+      askGreenfold(`v1/download_a3m/${encodeURIComponent(uniprot)}?kind=unpaired`).then((response) => response.text()),
+      describeGreenfold(uniprot),
+    ]);
     const { alignment, found, suitable, kept } = await ask("select", JSON.stringify({ alignment: deep, query: uniprot }));
     // Something else went into the alignment box in the meantime.
     if (version !== alignmentVersion) return;
-    for (const id of ["alignment-file", "structure", "tree"]) $(id).value = "";
     $("alignment").value = alignment;
     treeChanged(null);
-    await Promise.all([alignmentChanged(uniprot), structureChanged(null)]);
-    const count = (n) => n.toLocaleString("en");
+    const today = new Date().toISOString().slice(0, 10);
+    const source = `${origin}, accessed ${today}, ${kept} of ${found} sequences selected`;
+    await Promise.all([alignmentChanged(uniprot, source), structureChanged(null)]);
     $("protein-note").textContent = `${uniprot} from GreenFold: ${count(found)} sequences found, ${count(suitable)} suitable, ${count(kept)} used.`;
   } catch (failure) {
     if (version !== alignmentVersion) return;
@@ -243,6 +305,7 @@ function showProgress(stage, share) {
 function setRunning(running) {
   $("fields").disabled = running;
   $("run").disabled = running;
+  $("example").disabled = running;
   $("cancel").hidden = !running;
   $("progress").hidden = !running;
   if (running) showProgress("tree", 0);
@@ -256,9 +319,10 @@ $("inputs").addEventListener("submit", async (event) => {
   $("cancel").focus();
   const request = {
     alignment: $("alignment").value,
+    source: alignmentSource,
     query: $("query").value,
     matrix: $("matrix").value,
-    algorithm: document.querySelector("[name=algorithm]:checked").value,
+    algorithm: $("algorithm").value,
     tree: files.tree,
     structure: files.structure,
     chain: files.structure === null || $("chain-row").hidden ? null : $("chain").value,
@@ -283,61 +347,100 @@ $("cancel").addEventListener("click", () => restartWorker(null));
 
 // --- Results ----------------------------------------------------------------------------------
 
-function element(tag, properties = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), properties);
-  node.append(...children);
-  return node;
-}
-
 const gradeText = (site) => `${site.grade}${site.low_confidence ? "*" : ""}`;
-const capitalized = (text) => text[0].toUpperCase() + text.slice(1);
+const siteName = (site) => `${site.residue}${site.position}`;
 
 function showResult() {
   const { report, mapping, structure_failure: structureFailure, files: outputs } = result;
   $("empty").hidden = true;
   $("stale").hidden = true;
-  $("results").classList.remove("stale");
+  $("report").classList.remove("stale");
   $("report").hidden = false;
 
   $("summary-title").textContent = report.query;
+  $("facts").textContent = `${count(report.sequences)} sequences, ${count(report.sites.length)} residues, ${capitalized(report.algorithm)}, ${report.matrix}`;
   const settings = {
     Algorithm: capitalized(report.algorithm),
-    Matrix: report.matrix,
+    Matrix: report.matrix_reference,
     Tree: capitalized(report.tree_source),
-    Alignment: `${report.sequences} sequences, ${report.columns} columns`,
+    Alignment: `${count(report.sequences)} sequences, ${count(report.columns)} columns`,
+    "Alignment source": report.alignment_source,
     "Gamma shape": report.alpha.toFixed(3),
     "Log-likelihood": report.log_likelihood.toFixed(2),
     "Grades set by": capitalized(report.settings.grade_rule),
+    Version: `rust4site ${report.version}`,
   };
-  $("settings").replaceChildren(...Object.entries(settings).map(([name, value]) =>
-    element("div", {}, element("dt", { textContent: name }), element("dd", { textContent: value }))));
+  $("settings").replaceChildren(...Object.entries(settings).filter(([, value]) => value).flatMap(([name, value]) =>
+    [element("dt", { textContent: name }), element("dd", { textContent: value })]));
   const warnings = [...report.warnings, ...(mapping?.warnings ?? [])];
   if (structureFailure) {
     showFailure(structureFailure);
     warnings.push(`The structure is not shown. ${structureFailure.message}`);
   }
+  if (mapping && !hasWebGL()) warnings.push("The structure cannot be drawn, because this browser has no WebGL. The scores and downloads are not affected.");
   $("warnings").replaceChildren(...warnings.map((text) => element("li", { textContent: text })));
   for (const button of $("exports").querySelectorAll("button")) button.hidden = !outputs[button.dataset.file];
 
-  showSequence(report.sites);
+  selected = 0;
+  const drawn = Boolean(mapping) && hasWebGL();
+  $("viewer-section").hidden = !drawn;
+  $("grid").classList.toggle("plain", !drawn);
+  showSequence();
+  showChart(report.sites);
   showTable(report.sites);
-  showStructure();
-  select(0, false);
+  if (drawn) showStructure();
+  select(0);
 }
 
-function showSequence(sites) {
-  const blocks = [];
-  for (let start = 0; start < sites.length; start += 10) {
-    const cells = sites.slice(start, start + 10).map((site, offset) => {
-      const cell = element("button", { type: "button", className: `site g${site.grade}`, tabIndex: -1 },
-        element("b", { textContent: site.residue }), element("span", { textContent: gradeText(site) }));
-      cell.dataset.index = start + offset;
-      cell.setAttribute("aria-label", `${site.residue}${site.position}, grade ${site.grade}${site.low_confidence ? ", low confidence" : ""}`);
-      return cell;
-    });
-    blocks.push(element("div", { className: "block" }, element("span", { textContent: start + 1 }), element("div", {}, ...cells)));
-  }
-  $("sequence").replaceChildren(...blocks);
+/** Residues in one row of the sequence. */
+function columns() {
+  if (phone.matches) return 10;
+  return $("viewer-section").hidden && !narrow.matches ? 40 : 20;
+}
+
+function showSequence() {
+  const width = columns();
+  const cells = result.report.sites.flatMap((site, index) => {
+    const cell = element("button", { type: "button", className: `site g${site.grade}`, tabIndex: -1 },
+      element("b", { textContent: site.residue }), element("span", { textContent: gradeText(site) }));
+    cell.dataset.index = index;
+    cell.setAttribute("aria-label", `${siteName(site)}, grade ${site.grade}${site.low_confidence ? ", low confidence" : ""}`);
+    return index % width ? [cell] : [element("span", { textContent: site.position }), cell];
+  });
+  $("sequence").style.setProperty("--columns", width);
+  $("sequence").replaceChildren(...cells);
+}
+for (const query of [phone, narrow]) {
+  query.addEventListener("change", () => {
+    if (!result) return;
+    showSequence();
+    select(selected);
+  });
+}
+
+const svg = (tag, attributes) => {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  return node;
+};
+
+/** Height of a bar, out of 100. The slowest sites keep a sliver, so their grade stays visible. */
+const barHeight = (site, fastest) => Math.max(2, (100 * site.rate) / fastest);
+
+function showChart(sites) {
+  const fastest = Math.max(...sites.map((site) => site.rate));
+  $("chart-note").textContent = `Taller means faster evolution. The tallest bar is ${fastest.toFixed(1)} times the average column. `
+    + "Point at a bar, a letter or the structure to find the residue in the other views.";
+  const bars = Array.from({ length: 9 }, () => "");
+  sites.forEach((site, index) => {
+    const height = barHeight(site, fastest).toFixed(2);
+    bars[site.grade - 1] += `M${index + 0.08} 100v-${height}h.84v${height}z`;
+  });
+  const chart = svg("svg", { viewBox: `0 0 ${sites.length} 100`, preserveAspectRatio: "none" });
+  // At least a pixel for each residue. Longer proteins scroll.
+  chart.style.minWidth = `${sites.length}px`;
+  chart.append(...bars.map((d, index) => svg("path", { class: `g${index + 1}`, d })), svg("rect", { y: 0, width: 1, height: 100 }));
+  $("chart").replaceChildren(chart);
 }
 
 function showTable(sites) {
@@ -346,7 +449,7 @@ function showTable(sites) {
       site.position, site.residue, gradeText(site), site.score.toFixed(3),
       `${site.score_low.toFixed(3)} to ${site.score_high.toFixed(3)}`,
       `${site.sequences_with_residue} of ${result.report.sequences}`,
-      site.variety.map(([letter, count]) => `${letter} ${count}`).join(", "),
+      site.variety.map(([letter, times]) => `${letter} ${times}`).join(", "),
     ];
     const row = element("tr", {}, ...values.map((value) => element("td", { textContent: value })));
     row.children[2].className = `g${site.grade}`;
@@ -357,111 +460,233 @@ function showTable(sites) {
 
 const siteCell = (index) => $("sequence").querySelector(`[data-index="${index}"]`);
 
-/** Marks one site in the sequence, the table and the structure. */
-function select(index, scroll = true) {
-  const site = result.report.sites[index];
+/** Scrolls only `box`: scrollIntoView would also move the page. */
+function reveal(box, item, margin) {
+  const top = item.offsetTop;
+  if (top - margin < box.scrollTop) box.scrollTop = top - margin;
+  else if (top + item.offsetHeight + margin > box.scrollTop + box.clientHeight) box.scrollTop = top + item.offsetHeight + margin - box.clientHeight;
+}
+
+/** Shows one site in every view. `from` is the view that asked, which does not scroll itself. */
+function select(index, from) {
+  const { report, mapping } = result;
+  const site = report.sites[index];
   const old = siteCell(selected);
-  if (old) {
-    old.tabIndex = -1;
-    old.setAttribute("aria-pressed", "false");
-  }
-  $("rows").children[selected]?.setAttribute("aria-selected", "false");
+  old.tabIndex = -1;
+  old.setAttribute("aria-pressed", "false");
+  $("rows").children[selected].setAttribute("aria-selected", "false");
   selected = index;
   const cell = siteCell(index);
   cell.tabIndex = 0;
   cell.setAttribute("aria-pressed", "true");
   const row = $("rows").children[index];
   row.setAttribute("aria-selected", "true");
-  // Scrolls only the table: scrollIntoView would also move the page.
-  if (scroll) $("table").scrollTop = row.offsetTop - $("table").clientHeight / 2;
+  if (from !== "sequence") reveal($("sequence"), cell, 8);
+  if (from !== "table") reveal($("table"), row, 40);
+  $("chart").querySelector("rect").setAttribute("x", index);
 
-  const residue = result.mapping?.residues.find((r) => r.position === site.position);
-  $("selected").textContent = `${site.residue}${site.position}: grade ${gradeText(site)}, score ${site.score.toFixed(3)}, `
-    + `found in ${site.sequences_with_residue} of ${result.report.sequences} sequences`
-    + (residue ? `, ${residue.name} ${residue.id} in chain ${result.mapping.chain}` : "");
-  colorStructure(residue?.id);
+  const residue = mapping?.residues.find((r) => r.position === site.position);
+  $("picked-letter").className = `g${site.grade}`;
+  $("picked-letter").replaceChildren(site.residue, element("span", { textContent: site.position }));
+  const kind = site.grade >= 8 ? "conserved" : site.grade <= 2 ? "variable" : "in between";
+  $("picked-grade").textContent = `${siteName(site)}: grade ${gradeText(site)}, ${kind}`;
+  $("picked-score").textContent = `Score ${site.score.toFixed(2)}, 25% to 75%: ${site.score_low.toFixed(2)} to ${site.score_high.toFixed(2)}`
+    + `${site.low_confidence ? ", low confidence" : ""}. Found in ${site.sequences_with_residue} of ${report.sequences} sequences`
+    + `${residue ? `. ${residue.name} ${residue.id} in chain ${mapping.chain}` : ""}.`;
+  $("picked-mix").replaceChildren(...site.variety.map(([letter, times]) => {
+    const part = element("span", { title: `${letter}: ${times}`, textContent: times / site.sequences_with_residue > 0.12 ? `${letter} ${times}` : letter });
+    part.style.flexGrow = times;
+    return part;
+  }));
+  markStructure(site, residue);
 }
 
-$("sequence").addEventListener("click", (event) => {
-  const cell = event.target.closest(".site");
-  if (cell) select(Number(cell.dataset.index));
-});
+/** Selects on pointing, unless that site is selected already. */
+function point(index, from) {
+  if (index !== selected && result.report.sites[index]) select(index, from);
+}
+
+for (const type of ["pointerover", "click"]) {
+  $("sequence").addEventListener(type, (event) => {
+    const cell = event.target.closest(".site");
+    if (cell) point(Number(cell.dataset.index), "sequence");
+  });
+}
 $("sequence").addEventListener("keydown", (event) => {
   const last = result.report.sites.length - 1;
+  const width = columns();
   const target = {
-    ArrowLeft: selected - 1, ArrowRight: selected + 1, ArrowUp: selected - 10, ArrowDown: selected + 10, Home: 0, End: last,
+    ArrowLeft: selected - 1, ArrowRight: selected + 1, ArrowUp: selected - width, ArrowDown: selected + width, Home: 0, End: last,
   }[event.key];
   if (target === undefined) return;
   event.preventDefault();
   select(Math.min(Math.max(target, 0), last));
-  siteCell(selected).focus();
+  siteCell(selected).focus({ preventScroll: true });
 });
+for (const type of ["pointermove", "click"]) {
+  $("chart").addEventListener(type, (event) => {
+    const { left, width } = $("chart").firstChild.getBoundingClientRect();
+    point(Math.floor(((event.clientX - left) / width) * result.report.sites.length), "chart");
+  });
+}
 $("rows").addEventListener("click", (event) => {
   const row = event.target.closest("tr");
-  if (row) select(Number(row.dataset.index), false);
+  if (row) point(Number(row.dataset.index), "table");
 });
 
 // --- Structure --------------------------------------------------------------------------------
 
-const cssColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const gradeColors = () => {
+  const style = getComputedStyle(document.documentElement);
+  return Array.from({ length: 9 }, (_, i) => style.getPropertyValue(`--g${i + 1}`).trim());
+};
 const residueId = (atom) => `${atom.resi}${(atom.icode ?? "").trim()}`;
-/** The page color as the browser resolves it; `light-dark()` itself means nothing to the viewer. */
-const panelColor = () => getComputedStyle($("table")).backgroundColor;
+
+let webgl;
+function hasWebGL() {
+  if (webgl === undefined) {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    webgl = Boolean(context);
+    context?.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  return webgl;
+}
+
+function createViewer(id) {
+  const view = $3Dmol.createViewer($(id), { backgroundAlpha: 0, antialias: true });
+  // Transparent, so the page shows through in light and dark.
+  view.setBackgroundColor(0xffffff, 0);
+  return view;
+}
+
+/** The example protein beside the headline, with the grades that the build calculated. */
+async function showHero() {
+  if (hero || $("hero-stage").hidden) return;
+  if (!hasWebGL()) {
+    $("hero-stage").hidden = true;
+    document.querySelector(".hero").classList.add("alone");
+    return;
+  }
+  hero = createViewer("hero-view");
+  try {
+    hero.addModel(await fetchText(EXAMPLE.graded), "pdb");
+  } catch {
+    // Only decoration: the page works without it.
+    return;
+  }
+  paintHero();
+  hero.zoomTo({ chain: "A" });
+  hero.rotate(20, "y");
+  hero.render();
+  spinHero();
+}
+
+function paintHero() {
+  const colors = gradeColors();
+  hero.setStyle({}, {});
+  hero.setStyle({ chain: "A" }, { cartoon: { colorfunc: (atom) => colors[atom.b - 1] ?? GRAY, thickness: 0.5 } });
+}
+
+let paused = stillness.matches;
+function spinHero() {
+  $("spin").textContent = paused ? "Turn" : "Pause";
+  if (!hero) return;
+  if (paused || $("page-input").hidden) hero.spin(false);
+  else hero.spin("y", 0.35);
+}
+$("spin").addEventListener("click", () => {
+  paused = !paused;
+  spinHero();
+});
+
+let style = "cartoon";
+let mark = null;
 
 function showStructure() {
   const { mapping, files: outputs } = result;
-  $("viewer-section").hidden = !mapping;
-  if (!mapping) return;
   $("viewer-note").textContent = `Chain ${mapping.chain}, ${mapping.residues.length} residues matched to the query, `
     + `${Math.round(mapping.identity * 100)}% identical. Gray parts have no score. Drag to turn, scroll to zoom.`;
-  try {
-    viewer ??= $3Dmol.createViewer($("viewer"), { backgroundColor: panelColor() });
-    viewer.removeAllModels();
-    viewer.addModel(outputs.pdb, "pdb");
-    viewer.setClickable({ chain: mapping.chain }, true, (atom) => {
-      const residue = result.mapping.residues.find((r) => r.id === residueId(atom));
-      if (residue) select(residue.position - 1);
-    });
-    colorStructure();
-    viewer.zoomTo({ chain: mapping.chain });
-    viewer.render();
-  } catch (error) {
-    viewer = null;
-    $("viewer-note").textContent = `The structure cannot be drawn (${error.message}). This needs WebGL. The scores and downloads are not affected.`;
-  }
+  viewer ??= createViewer("viewer");
+  viewer.removeAllModels();
+  viewer.removeAllShapes();
+  mark = null;
+  viewer.addModel(outputs.pdb, "pdb");
+  const pointed = (atom) => {
+    const residue = result.mapping.residues.find((r) => r.id === residueId(atom));
+    if (residue) point(residue.position - 1, "structure");
+  };
+  viewer.setHoverable({ chain: mapping.chain }, true, pointed, () => {});
+  viewer.setHoverDuration(60);
+  viewer.setClickable({ chain: mapping.chain }, true, pointed);
+  viewer.resize();
+  paintStructure();
+  viewer.zoomTo({ chain: mapping.chain });
+  viewer.render();
 }
 
-function colorStructure(selectedId) {
-  if (!viewer || !result.mapping) return;
+function paintStructure() {
+  if (!viewer || !result?.mapping) return;
   const { chain, residues } = result.mapping;
-  const colors = new Map(residues.map((r) => [r.id, cssColor(`--g${r.grade}`)]));
-  const colorfunc = (atom) => colors.get(residueId(atom)) ?? "#808080";
-  viewer.setStyle({}, { cartoon: { color: "#808080", opacity: 0.5 } });
-  viewer.setStyle({ chain }, { cartoon: { colorfunc } });
-  if (selectedId) {
-    const number = Number.parseInt(selectedId, 10);
-    viewer.addStyle({ chain, resi: number, predicate: (atom) => residueId(atom) === selectedId }, { stick: { colorfunc, radius: 0.3 } });
+  const palette = gradeColors();
+  const colors = new Map(residues.map((r) => [r.id, palette[r.grade - 1]]));
+  const colorfunc = (atom) => colors.get(residueId(atom)) ?? GRAY;
+  viewer.setStyle({}, { cartoon: { color: GRAY, opacity: 0.35 } });
+  // Water and other small molecules have no score, and would hide the protein.
+  const scored = (atom) => !atom.hetflag || colors.has(residueId(atom));
+  viewer.setStyle({ chain, predicate: scored }, style === "sphere" ? { sphere: { colorfunc } } : { cartoon: { colorfunc, thickness: 0.5 } });
+  viewer.render();
+}
+
+/** A sphere and a label. The sphere alone is easily missed. */
+function markStructure(site, residue) {
+  if (!viewer || $("viewer-section").hidden) return;
+  if (mark) viewer.removeShape(mark);
+  mark = null;
+  viewer.removeAllLabels();
+  const atoms = residue ? viewer.selectedAtoms({ chain: result.mapping.chain, resi: Number.parseInt(residue.id, 10) }).filter((a) => residueId(a) === residue.id) : [];
+  const atom = atoms.find((a) => a.atom === "CA") ?? atoms[0];
+  if (atom) {
+    const [ink, paper] = isDark() ? ["#000000", "#ffffff"] : ["#ffffff", "#1b1a1f"];
+    mark = viewer.addSphere({ center: { x: atom.x, y: atom.y, z: atom.z }, radius: 2.2, color: paper, opacity: 0.55 });
+    viewer.addLabel(siteName(site), {
+      position: { x: atom.x, y: atom.y, z: atom.z }, inFront: true, fontSize: 15, fontColor: ink,
+      backgroundColor: paper, backgroundOpacity: 0.92, borderRadius: 6, padding: 4, screenOffset: { x: 14, y: -14 },
+    });
   }
   viewer.render();
 }
 
+$("style").addEventListener("click", ({ target }) => {
+  if (!target.dataset.style) return;
+  style = target.dataset.style;
+  for (const button of $("style").children) button.setAttribute("aria-pressed", String(button === target));
+  paintStructure();
+});
+
+// --- Colors -----------------------------------------------------------------------------------
+
 $("palette").addEventListener("change", (event) => {
   document.documentElement.dataset.palette = event.target.value;
-  if (result) select(selected, false);
+  paintStructure();
+  if (hero) {
+    paintHero();
+    hero.render();
+  }
 });
-// Light or dark follows the system, until the box is set to the other one.
-const systemDark = matchMedia("(prefers-color-scheme: dark)");
+
+// Light or dark follows the system, until the button is used to choose the other one.
 function showTheme() {
-  const { theme } = document.documentElement.dataset;
-  const dark = theme ? theme === "dark" : systemDark.matches;
-  $("dark").checked = dark;
+  const dark = isDark();
+  $("theme").textContent = dark ? "Light mode" : "Dark mode";
   $("dark-logo").media = dark ? "all" : "not all";
-  viewer?.setBackgroundColor(panelColor());
+  if (result) select(selected);
 }
-$("dark").addEventListener("change", ({ target }) => {
+$("theme").addEventListener("click", () => {
   const { dataset } = document.documentElement;
-  if (target.checked === systemDark.matches) delete dataset.theme;
-  else dataset.theme = target.checked ? "dark" : "light";
+  const dark = !isDark();
+  if (dark === systemDark.matches) delete dataset.theme;
+  else dataset.theme = dark ? "dark" : "light";
   try {
     if (dataset.theme) localStorage.setItem("theme", dataset.theme);
     else localStorage.removeItem("theme");
@@ -471,7 +696,6 @@ $("dark").addEventListener("change", ({ target }) => {
   showTheme();
 });
 systemDark.addEventListener("change", showTheme);
-showTheme();
 
 // --- Downloads --------------------------------------------------------------------------------
 
@@ -482,11 +706,23 @@ $("exports").addEventListener("click", ({ target }) => {
   const url = URL.createObjectURL(new Blob([result.files[kind]], { type: "text/plain" }));
   element("a", { href: url, download: `${name}.${kind}` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  $("exports").open = false;
+});
+addEventListener("click", ({ target }) => {
+  if (!$("exports").contains(target)) $("exports").open = false;
+});
+$("exports").addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  $("exports").open = false;
+  $("exports").querySelector("summary").focus();
 });
 
-$("scale").append(...Array.from({ length: 9 }, (_, i) => element("span", { className: `g${i + 1}`, textContent: i + 1 })));
-matrixChanged();
-showPage();
+for (const scale of document.querySelectorAll(".scale")) {
+  scale.append(...Array.from({ length: 9 }, (_, i) => element("span", { className: `g${i + 1}`, textContent: i + 1 })));
+}
+showOptions();
+showTheme();
 startWorker();
+showPage();
 // The browser may restore text after a reload.
 if ($("alignment").value) alignmentChanged();

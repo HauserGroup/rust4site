@@ -65,6 +65,7 @@ fn execute(arguments: &Arguments) -> Result<(), String> {
         matrix: arguments.matrix,
         algorithm: arguments.algorithm,
         tree: arguments.tree.as_deref().map(read).transpose()?,
+        alignment_source: None,
     };
     // Read the structure first, so a bad file fails before the long calculation.
     let structure = arguments.pdb.as_deref().map(|p| Structure::parse(&read(p)?).map_err(text)).transpose()?;

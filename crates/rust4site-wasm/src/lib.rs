@@ -79,6 +79,8 @@ struct Selected {
 #[derive(Deserialize)]
 struct Request {
     alignment: String,
+    /// Where the alignment came from, when the page fetched it.
+    source: Option<String>,
     query: Option<String>,
     matrix: String,
     algorithm: String,
@@ -118,7 +120,13 @@ fn select_request(request: &str) -> Result<String, Failure> {
 
 fn analyze_request(request: &str, progress: &mut dyn FnMut(Stage, f64)) -> Result<String, Failure> {
     let request: Request = serde_json::from_str(request)?;
-    let options = Options { query: request.query, matrix: request.matrix.parse()?, algorithm: request.algorithm.parse()?, tree: request.tree };
+    let options = Options {
+        query: request.query,
+        matrix: request.matrix.parse()?,
+        algorithm: request.algorithm.parse()?,
+        tree: request.tree,
+        alignment_source: request.source,
+    };
     let msa = Msa::parse(&request.alignment)?;
     // Before the long calculation, so a bad file is reported at once.
     let structure = request.structure.as_deref().map(Structure::parse).transpose().map_err(structure_failure)?;
